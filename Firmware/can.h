@@ -39,6 +39,25 @@ typedef struct
     uint8_t  data[64];
 } tx_packet;
 
+// The FDCAN of STM32G4 / STM32G0 has a fixed message RAM with only 3 elements in each Rx FIFO and in the Tx Event FIFO.
+// The FDCAN interrupt moves the received packets and Tx events immediately into these larger ring buffers.
+// can_process() in the main loop processes them later. The size must be a power of 2.
+// One element of rx_ring needs 108 bytes RAM per channel, one element of tev_ring needs 40 bytes.
+#if defined(STM32G473xx)
+    #define CAN_RX_RING_SIZE    32 // 128 kB RAM
+#else
+    #define CAN_RX_RING_SIZE    16 // STM32G431: 32 kB RAM, STM32G0B1: 36 kB RAM (as configured in the linker script)
+#endif
+#define CAN_TEV_RING_SIZE        8 // Tx events (there are never more than 3 packets in the hardware Tx FIFO)
+
+// A packet received in the FDCAN interrupt
+typedef struct
+{
+    FDCAN_RxHeaderTypeDef header;  // header.RxTimestamp = system_get_timestamp() when the interrupt read the packet
+    uint8_t               data[64];
+    bool                  to_host; // true: from Rx FIFO 0 (passed the filters), false: from Rx FIFO 1 (rejected by the filters)
+} can_rx_item;
+
 typedef struct
 {
     bool     enabled;   // active / inactive
@@ -75,6 +94,17 @@ typedef struct
     uint32_t tdc_offset;          // for Transceiver Delay Compensation
     uint32_t last_tx_tick;        // for Transmit Timeout
     int      tx_pending;          // for Transmit Timeout
+
+    // ----- Ring buffers: single producer = FDCAN interrupt, single consumer = can_process() in the main loop
+    // The indexes are free running counters. Count = head - tail.
+    can_rx_item              rx_ring [CAN_RX_RING_SIZE];
+    FDCAN_TxEventFifoTypeDef tev_ring[CAN_TEV_RING_SIZE]; // tev_ring[].TxTimestamp = system_get_timestamp() in the interrupt
+    __IO uint32_t rx_head;        // written only by the interrupt
+    __IO uint32_t rx_tail;        // written only by can_process()
+    __IO uint32_t tev_head;       // written only by the interrupt
+    __IO uint32_t tev_tail;       // written only by can_process()
+    __IO bool     ring_stalled;   // a ring was full, the interrupt has left packets in the hardware FIFO
+    IRQn_Type     irqn;           // the FDCAN interrupt of this channel
     
     // ----- Bridge Filters
 #if CHANNEL_COUNT > 1
@@ -115,6 +145,7 @@ eFeedback  can_add_host_filter(uint8_t channel, bool extended, uint32_t filter, 
 eFeedback  can_clear_host_filters(uint8_t channel);
 eFeedback  can_set_bridge_filter(uint8_t src_channel, uint8_t dest_channel, uint8_t filter_index, bool enable, bool extended, bool block, uint32_t filter, uint32_t mask);
 void       can_schedule_busoff_recovery(uint8_t channel, bool delay);
+void       can_irq_handler(FDCAN_GlobalTypeDef* instance);
 
 can_bitrate_cfg*     can_getBitrate(uint8_t channel, bool get_data);
 FDCAN_HandleTypeDef* can_get_handle(uint8_t channel);

@@ -38,6 +38,12 @@ bool      can_apply_host_filters(can_class* inst);
 uint32_t  can_calc_bit_count_in_frame(can_class* inst, uint32_t DataLength, uint32_t FrameType, uint32_t IdType, uint32_t FDFormat, uint32_t BitRateSwitch);
 void      can_forward_bridge_packet(can_class* inst, FDCAN_RxHeaderTypeDef* rx_header, uint8_t* rx_data);
 void      can_recover_bus_off(uint8_t channel, uint32_t tick_now);
+void      can_read_hw_fifos(can_class* inst);
+void      can_read_hw_rx_fifo(can_class* inst, uint32_t rx_fifo, bool to_host);
+IRQn_Type can_get_irqn(FDCAN_GlobalTypeDef* instance);
+
+_Static_assert((CAN_RX_RING_SIZE  & (CAN_RX_RING_SIZE  - 1)) == 0, "CAN_RX_RING_SIZE must be a power of 2");
+_Static_assert((CAN_TEV_RING_SIZE & (CAN_TEV_RING_SIZE - 1)) == 0, "CAN_TEV_RING_SIZE must be a power of 2");
 
 // Initialize CAN peripheral settings, but don't actually start the peripheral
 // called from the main loop
@@ -256,12 +262,34 @@ eFeedback can_open(uint8_t channel, uint32_t mode)
 
     HAL_FDCAN_ConfigGlobalFilter(&inst->handle, non_matching, non_matching, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE);
 
+    // ----------------------- Interrupts ---------------------------
+
+    // The hardware Rx FIFOs and the Tx Event FIFO have only 3 elements.
+    // At 1 MBaud / 5 MBaud a short CAN FD frame lasts only approx 36 us, so a FIFO is full after approx 110 us.
+    // The interrupt copies them immediately into rx_ring / tev_ring, so a slow main loop iteration does not lose packets.
+    inst->rx_head      = 0;
+    inst->rx_tail      = 0;
+    inst->tev_head     = 0;
+    inst->tev_tail     = 0;
+    inst->ring_stalled = false;
+    inst->irqn         = can_get_irqn(inst->handle.Instance);
+
+    // All interrupts are routed to interrupt line 0 (register ILS = 0 after reset)
+    if (HAL_FDCAN_ActivateNotification(&inst->handle, FDCAN_IT_RX_FIFO0_NEW_MESSAGE | FDCAN_IT_RX_FIFO1_NEW_MESSAGE |
+                                                      FDCAN_IT_TX_EVT_FIFO_NEW_DATA, 0) != HAL_OK)
+        return FBK_ErrorFromHAL; // error detail in inst->handle.ErrorCode
+
     // ----------------------- Start ---------------------------
 
     // sets inst->handle.State == HAL_FDCAN_STATE_BUSY
     if (HAL_FDCAN_Start(&inst->handle) != HAL_OK) return FBK_ErrorFromHAL; // error detail in inst->handle.ErrorCode
 
     inst->is_open = true;
+
+    // The FDCAN interrupt must have a higher priority than USB (priority 2),
+    // otherwise a long USB interrupt delays reading the 3 element hardware FIFOs.
+    HAL_NVIC_SetPriority(inst->irqn, 1, 0);
+    HAL_NVIC_EnableIRQ  (inst->irqn);
     return FBK_Success;
 }
 
@@ -283,6 +311,9 @@ void can_close(uint8_t channel)
     if (!inst->is_open)
         return;
 
+    // Stop the interrupts first. The NVIC interrupt stays enabled because on STM32G0 FDCAN1 and FDCAN2 share one interrupt.
+    HAL_FDCAN_DeactivateNotification(&inst->handle, FDCAN_IT_RX_FIFO0_NEW_MESSAGE | FDCAN_IT_RX_FIFO1_NEW_MESSAGE |
+                                                    FDCAN_IT_TX_EVT_FIFO_NEW_DATA);
     HAL_FDCAN_Stop  (&inst->handle);
     HAL_FDCAN_DeInit(&inst->handle);
 
@@ -328,7 +359,6 @@ void can_process(uint8_t channel, uint32_t tick_now)
     if (!inst->is_open)
         return;
 
-    uint8_t  can_data_buf[64] = {0};
     char     dbg_msg_buf[100];
 
     // -------------------------- Tx Event ------------------------------------
@@ -336,17 +366,19 @@ void can_process(uint8_t channel, uint32_t tick_now)
     // This was competely wrong in the original Candlelight firmware (fixed by Elmüsoft).
     // Instead of sending a Tx Event to the host in the moment when the processor has really sent the packet to the CAN bus
     // they have sent a fake event immediately after dispatching the packet, no matter if it really was sent or not.
-    FDCAN_TxEventFifoTypeDef tx_event;
-    if (HAL_FDCAN_GetTxEvent(&inst->handle, &tx_event) == HAL_OK)
+    // The Tx events have been read in the FDCAN interrupt into tev_ring.
+    while (inst->tev_tail != inst->tev_head)
     {
+        FDCAN_TxEventFifoTypeDef* tx_event = &inst->tev_ring[inst->tev_tail % CAN_TEV_RING_SIZE];
+
         // Here tx_event.EventType is FDCAN_TX_EVENT if auto retransmission is enabled.
         // Here tx_event.EventType is FDCAN_TX_IN_SPITE_OF_ABORT if auto retransmission is disabled.
         // "In DAR mode (Disable Auto Retransmission) all transmissions are automatically canceled after
         // they have been started on the CAN bus." (see "STM32G4 Series - Chapter FDCAN.pdf" in subfolder "Documentation")
         // A marker of zero must not send an echo to the host! (forwarded bridge packets)
-        if ((GLB_UserFlags[channel] & USR_TxEcho) && tx_event.MessageMarker > 0)
+        if ((GLB_UserFlags[channel] & USR_TxEcho) && tx_event->MessageMarker > 0)
         {
-            buf_store_tx_echo(channel, &tx_event);
+            buf_store_tx_echo(channel, tx_event);
         }
 
         // In loopback mode do not count the same packet twice (Tx == Rx at the same time without delay)
@@ -354,7 +386,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
         if (inst->handle.Init.Mode == FDCAN_MODE_NORMAL)
         {
             // for bus load calculation
-            inst->bit_count_total += can_calc_bit_count_in_frame(inst, tx_event.DataLength, tx_event.TxFrameType, tx_event.IdType, tx_event.FDFormat, tx_event.BitRateSwitch);
+            inst->bit_count_total += can_calc_bit_count_in_frame(inst, tx_event->DataLength, tx_event->TxFrameType, tx_event->IdType, tx_event->FDFormat, tx_event->BitRateSwitch);
         }
 
         if (inst->tx_pending > 0)
@@ -363,39 +395,44 @@ void can_process(uint8_t channel, uint32_t tick_now)
             inst->tx_pending --;
         }
         led_flash_TX(channel); // flash 15 ms
+
+        __DMB(); // the element must be completely processed before the interrupt may overwrite it
+        inst->tev_tail ++;
     }
 
     // -------------------------- Rx Packet ------------------------------------
 
+    // The packets have been read in the FDCAN interrupt into rx_ring.
     // Rx FIFO 0 receives all packets that have been accepted by the filters -> write to the USB buffer
-    // Rx FIFO 0 and Rx FIFO 1 can store up to three packets each.
-    FDCAN_RxHeaderTypeDef rx_header;
-    if (HAL_FDCAN_GetRxMessage(&inst->handle, FDCAN_RX_FIFO0, &rx_header, can_data_buf) == HAL_OK)
+    // Rx FIFO 1 receives all packets that have been rejected by the filters -> only flash the Rx LED
+    while (inst->rx_tail != inst->rx_head)
     {
-        buf_store_rx_packet(channel, &rx_header, can_data_buf);
+        can_rx_item* rx_item = &inst->rx_ring[inst->rx_tail % CAN_RX_RING_SIZE];
+        FDCAN_RxHeaderTypeDef* rx_header = &rx_item->header;
+
+        if (rx_item->to_host)
+            buf_store_rx_packet(channel, rx_header, rx_item->data);
 
 #if CHANNEL_COUNT > 1
         if (inst->bridge_active)
-            can_forward_bridge_packet(inst, &rx_header, can_data_buf);
+            can_forward_bridge_packet(inst, rx_header, rx_item->data);
 #endif
         // for bus load calculation
-        inst->bit_count_total += can_calc_bit_count_in_frame(inst, rx_header.DataLength, rx_header.RxFrameType, rx_header.IdType, rx_header.FDFormat, rx_header.BitRateSwitch);
+        inst->bit_count_total += can_calc_bit_count_in_frame(inst, rx_header->DataLength, rx_header->RxFrameType, rx_header->IdType, rx_header->FDFormat, rx_header->BitRateSwitch);
 
         led_flash_RX(channel); // flash 15 ms
+
+        __DMB(); // the element must be completely processed before the interrupt may overwrite it
+        inst->rx_tail ++;
     }
 
-    // Rx FIFO 1 receives all packets that have been rejected by the filters -> only flash the Rx LED
-    // Rx FIFO 0 and Rx FIFO 1 can store up to three packets each.
-    if (HAL_FDCAN_GetRxMessage(&inst->handle, FDCAN_RX_FIFO1, &rx_header, can_data_buf) == HAL_OK)
+    // If the interrupt found a ring full, it has left packets in the hardware FIFO.
+    // Now there is space again --> trigger the interrupt to read them.
+    // (Otherwise they would stay there until the next packet is received)
+    if (inst->ring_stalled)
     {
-#if CHANNEL_COUNT > 1
-        if (inst->bridge_active)
-            can_forward_bridge_packet(inst, &rx_header, can_data_buf);
-#endif
-        // for bus load calculation
-        inst->bit_count_total += can_calc_bit_count_in_frame(inst, rx_header.DataLength, rx_header.RxFrameType, rx_header.IdType, rx_header.FDFormat, rx_header.BitRateSwitch);
-
-        led_flash_RX(channel); // flash 15 ms
+        inst->ring_stalled = false;
+        HAL_NVIC_SetPendingIRQ(inst->irqn);
     }
 
     // -------------------------- Rx / Tx Errors ------------------------------------
@@ -1003,6 +1040,93 @@ bool can_is_tx_fifo_free(uint8_t channel)
 }
 
 // Return reference to CAN handle
+// ===================================================================================================
+
+// Called from the FDCAN interrupt handlers in interrupts.c
+// On STM32G0 one interrupt is shared by FDCAN1 and FDCAN2 --> the instance tells which channel must be served.
+void can_irq_handler(FDCAN_GlobalTypeDef* instance)
+{
+    for (int C=0; C<CHANNEL_COUNT; C++)
+    {
+        can_class* inst = &can_inst[C];
+        if (inst->handle.Instance != instance)
+            continue;
+
+        // Clear the flags BEFORE reading the FIFOs, so a packet that arrives meanwhile triggers a new interrupt.
+        __HAL_FDCAN_CLEAR_FLAG(&inst->handle, FDCAN_FLAG_RX_FIFO0_NEW_MESSAGE | FDCAN_FLAG_RX_FIFO1_NEW_MESSAGE |
+                                              FDCAN_FLAG_TX_EVT_FIFO_NEW_DATA);
+        can_read_hw_fifos(inst);
+    }
+}
+
+// Runs in the FDCAN interrupt (or in a software triggered interrupt after ring_stalled).
+// Copy all elements of the hardware Tx Event FIFO and the hardware Rx FIFOs into the ring buffers.
+void can_read_hw_fifos(can_class* inst)
+{
+    // HAL_FDCAN_GetTxEvent() returns an error if the processor is not started (state != BUSY)
+    while ((inst->handle.Instance->TXEFS & FDCAN_TXEFS_EFFL) != 0)
+    {
+        if (inst->tev_head - inst->tev_tail >= CAN_TEV_RING_SIZE)
+        {
+            inst->ring_stalled = true; // leave the event in the hardware FIFO, can_process() triggers the interrupt again
+            break;
+        }
+
+        FDCAN_TxEventFifoTypeDef* tx_event = &inst->tev_ring[inst->tev_head % CAN_TEV_RING_SIZE];
+        uint32_t timestamp = system_get_timestamp();
+        if (HAL_FDCAN_GetTxEvent(&inst->handle, tx_event) != HAL_OK)
+            break;
+
+        tx_event->TxTimestamp = timestamp; // 1 us timestamp of Timer 2 instead of the unused FDCAN timestamp
+        __DMB(); // the element must be completely written before can_process() may read it
+        inst->tev_head ++;
+    }
+
+    can_read_hw_rx_fifo(inst, FDCAN_RX_FIFO0, true);
+    can_read_hw_rx_fifo(inst, FDCAN_RX_FIFO1, false);
+}
+
+// Runs in the FDCAN interrupt
+void can_read_hw_rx_fifo(can_class* inst, uint32_t rx_fifo, bool to_host)
+{
+    while (HAL_FDCAN_GetRxFifoFillLevel(&inst->handle, rx_fifo) > 0)
+    {
+        if (inst->rx_head - inst->rx_tail >= CAN_RX_RING_SIZE)
+        {
+            // Leave the packet in the hardware FIFO, can_process() triggers the interrupt again.
+            // If the hardware FIFO overflows meanwhile, can_process() reports APP_CanRxFail.
+            inst->ring_stalled = true;
+            return;
+        }
+
+        can_rx_item* rx_item = &inst->rx_ring[inst->rx_head % CAN_RX_RING_SIZE];
+        uint32_t timestamp = system_get_timestamp();
+        if (HAL_FDCAN_GetRxMessage(&inst->handle, rx_fifo, &rx_item->header, rx_item->data) != HAL_OK)
+            return;
+
+        rx_item->header.RxTimestamp = timestamp; // 1 us timestamp of Timer 2 instead of the unused FDCAN timestamp
+        rx_item->to_host            = to_host;
+        __DMB(); // the element must be completely written before can_process() may read it
+        inst->rx_head ++;
+    }
+}
+
+// Get the interrupt (line 0) of an FDCAN instance
+IRQn_Type can_get_irqn(FDCAN_GlobalTypeDef* instance)
+{
+#if defined(STM32G0xx)
+    return TIM16_FDCAN_IT0_IRQn; // shared by TIM16, FDCAN1 and FDCAN2
+#else
+    #if defined(FDCAN2)
+        if (instance == FDCAN2) return FDCAN2_IT0_IRQn;
+    #endif
+    #if defined(FDCAN3)
+        if (instance == FDCAN3) return FDCAN3_IT0_IRQn;
+    #endif
+    return FDCAN1_IT0_IRQn;
+#endif
+}
+
 FDCAN_HandleTypeDef *can_get_handle(uint8_t channel)
 {
     return &can_inst[channel].handle;
