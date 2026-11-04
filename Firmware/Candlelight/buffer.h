@@ -17,8 +17,15 @@
 // If 3 Tx messages are in the Tx FIFO of the processor while 64 more Tx messages are in list_to_host, we have 67 messages waiting for an ACK.
 // If now another adapter is opened and acknowledges them all we are flooded with 67 Tx events to be sent to the host.
 // So the host buffer should be larger than the CAN buffer to avoid error APP_UsbInOverflow.
+// At 100% busload with short CAN FD frames (1 MBaud / 5 MBaud) up to 28000 frames per second must be sent to the host.
+// 70 frames would bridge only 2.5 ms of USB latency on the host side. Use as much RAM as the processor allows.
+// One element of host_buffer needs 80 bytes RAM per channel.
 #define CAN_QUEUE_SIZE      64
-#define HOST_QUEUE_SIZE     70
+#if defined(STM32G473xx)
+    #define HOST_QUEUE_SIZE 256 // 128 kB RAM, up to 3 channels
+#else
+    #define HOST_QUEUE_SIZE 112 // STM32G431: 32 kB RAM, STM32G0B1: 36 kB RAM (as configured in the linker script)
+#endif
 
 typedef struct 
 {

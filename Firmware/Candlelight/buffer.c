@@ -40,6 +40,7 @@ typedef enum
 void  FifoReset(kFifo* Fifo, void* Ptr,  int Size, int Capacity);
 bool  FifoWrite(kFifo* Fifo, void* Data, int Size);
 bool  FifoRead (kFifo* Fifo, void* Data, int Size, eFifoRead  e_Read);
+int   FifoReadBlob(kFifo* Fifo, uint8_t* Dest, int MaxBytes, int MaxFrames, int* BytesCopied);
 // ----- private Methods
 void       buf_process_host (uint8_t channel, buf_class* usb_buf);
 void       buf_process_can  (uint8_t channel, buf_class* can_buf);
@@ -98,6 +99,28 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
         return;
 #endif
 
+    // Send blob with multiple frames (new ElmüSoft protocol only)
+    // If ELM_DevFlagSendUsbBlobs is set and at least 2 frames are waiting --> send multiple frames in one blob to the host.
+    // The frames are copied directly from host_buffer into to_host_buf (only the real frame size, no intermediate copy).
+    // This keeps the main loop fast, so the 3 element hardware Rx FIFO does not overflow at 100% busload.
+    if (GLB_ProtoElmue && (GLB_UserFlags[channel] & USR_SendBlobs) && usb_buf->host_fifo.Count >= 2)
+    {
+        kBlob* blob = (kBlob*)usb_buf->to_host_buf;
+        blob->msg_type = MSG_RxBlob;
+
+        // frame_count is a byte --> max count = 255
+        int bytes  = 0;
+        int frames = FifoReadBlob(&usb_buf->host_fifo, usb_buf->to_host_buf + sizeof(kBlob), MAX_BLOB_SIZE - sizeof(kBlob), 250, &bytes);
+        if (frames > 0)
+        {
+            blob->frame_count = frames;
+            // USBD_SendInDataToHost needs a buffer that remains unchanged until the send process has finished, not a local variable!
+            USBD_SendInDataToHost(channel, usb_buf->to_host_buf, sizeof(kBlob) + bytes);
+            return;
+        }
+        // frames == 0 --> the first frame has an invalid size --> send it alone below, so it cannot block the FIFO
+    }
+
     kHostFrameUnion k_HostFrame; // size = 80 byte
     if (!FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_ReadNext))
         return; // nothing to be sent
@@ -108,41 +131,7 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
         // Using the optimized new ElmüSoft protocol reduces unnecessary USB overhead as it was sent by the legacy firmware.
         // If a CAN frame has only 2 data bytes, send only 2 data bytes over USB.
         // All ElmüSoft messages use the same header, no matter if CAN packet or an ASCII message.
-        // If ELM_DevFlagSendUsbBlobs is set --> send multiple fames in one blob to the host.
-
-        // Send blob with multiple frames
-        if ((GLB_UserFlags[channel] & USR_SendBlobs) && !usb_buf->host_fifo.IsEmpty)
-        {
-            kBlob* blob = (kBlob*)usb_buf->to_host_buf;
-            blob->frame_count = 0;
-            blob->msg_type    = MSG_RxBlob;
-            len = sizeof(kBlob);
-
-            // Copy all frames in host_buffer into to_host_buf
-            while (true)
-            {
-                uint16_t size = k_HostFrame.Header.size;
-                memcpy(usb_buf->to_host_buf + len, &k_HostFrame, size);
-                len += size;
-                blob->frame_count ++;
-
-                // frame_count is a byte --> max count = 255
-                if (blob->frame_count > 250)
-                    break;
-
-                // peek the next frame without incrementing the Fifo read index
-                if (!FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_Peek))
-                    break;
-
-                // check if the next frame still fits into to_host_buf
-                if (len + k_HostFrame.Header.size >= MAX_BLOB_SIZE)
-                    break;
-
-                // read the next frame and increment the Fifo index
-                FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_ReadNext);
-            }
-        }
-        else // only one ElmüSoft frame to be sent
+        // only one ElmüSoft frame to be sent
         {
             len = k_HostFrame.Header.size;
             memcpy(usb_buf->to_host_buf, &k_HostFrame, len);
@@ -212,6 +201,7 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
         rx_header.ErrorStateIndicator = tx_header->ErrorStateIndicator;
         rx_header.BitRateSwitch       = tx_header->BitRateSwitch;
         rx_header.FDFormat            = tx_header->FDFormat;
+        rx_header.RxTimestamp         = system_get_timestamp();
 
         buf_store_rx_packet_echo(channel, &rx_header, k_CanFrame.data, tx_header->MessageMarker);
     }
@@ -391,7 +381,8 @@ void buf_store_rx_packet(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint
 // fake_echo is only used for legacy mode
 void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint8_t *rx_data, uint32_t fake_echo)
 {
-    uint32_t u32_Timestamp = system_get_timestamp();
+    // The timestamp was taken in the FDCAN interrupt when the packet was read from the hardware Rx FIFO
+    uint32_t u32_Timestamp = rx_header->RxTimestamp;
 
     uint32_t can_id;
     if (rx_header->IdType == FDCAN_EXTENDED_ID)
@@ -478,7 +469,7 @@ void buf_store_tx_echo(uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event)
     k_Echo.header.size     = sizeof(kTxEchoElmue);
     k_Echo.header.msg_type = MSG_TxEcho;
     k_Echo.marker          = tx_event->MessageMarker;
-    k_Echo.timestamp       = system_get_timestamp();
+    k_Echo.timestamp       = tx_event->TxTimestamp; // taken in the FDCAN interrupt
 
     if ((GLB_UserFlags[channel] & USR_Timestamp) == 0)
         k_Echo.header.size -= 4;
@@ -656,6 +647,50 @@ bool FifoWrite(kFifo* Fifo, void* Data, int Size)
 
     system_enable_irq();
     return Success;
+}
+
+// Copy as many ElmüSoft frames as possible from the FIFO directly into Dest.
+// Each element starts with a kHeader, only Header.size bytes are copied (not the entire element).
+// Stops when the FIFO is empty, MaxFrames is reached or the next frame does not fit into MaxBytes.
+// Returns the count of frames copied. The count of bytes copied is returned in BytesCopied.
+// Interrupts are disabled only for one frame at a time, because the USB interrupt may write into the same FIFO.
+int FifoReadBlob(kFifo* Fifo, uint8_t* Dest, int MaxBytes, int MaxFrames, int* BytesCopied)
+{
+    int Frames = 0;
+    int Bytes  = 0;
+    while (Frames < MaxFrames)
+    {
+        system_disable_irq();
+
+        if (Fifo->IsEmpty)
+        {
+            system_enable_irq();
+            break;
+        }
+
+        uint8_t* Pointer = Fifo->Buffer + Fifo->ReadIdx * Fifo->ElemSize;
+        int      Size    = ((kHeader*)Pointer)->size;
+
+        // Stop at an invalid size. If it is the first frame, the caller sends it alone with FifoRead().
+        if (Size < (int)sizeof(kHeader) || Size > Fifo->ElemSize || Bytes + Size >= MaxBytes)
+        {
+            system_enable_irq();
+            break;
+        }
+
+        memcpy(Dest + Bytes, Pointer, Size);
+        Fifo->ReadIdx = (Fifo->ReadIdx + 1) % Fifo->MaxCount;
+        Fifo->Count --;
+        Fifo->IsFull  = false;
+        Fifo->IsEmpty = Fifo->Count == 0;
+
+        system_enable_irq();
+
+        Bytes  += Size;
+        Frames ++;
+    }
+    *BytesCopied = Bytes;
+    return Frames;
 }
 
 // e_Read == FIFO_Peek --> return the current read element without incrementing the read index
