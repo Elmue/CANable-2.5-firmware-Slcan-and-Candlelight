@@ -19,7 +19,7 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 cdc_tx_buf   buf_cdc_tx = {0};
 cdc_rx_buf   buf_cdc_rx = {0};
 can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
-char         slcan_str[SLCAN_MTU];
+char         slcan_str[SLCAN_MTU + 1]; // + terminating zero
 uint8_t      slcan_str_index = 0;
 
 // ----- Private Methods
@@ -81,15 +81,16 @@ void buf_process(uint8_t channel, uint32_t tick_now)
             control_parse_command(slcan_str, slcan_str_index);
             slcan_str_index = 0;
         }
-        else
+        else if (slcan_str_index < SLCAN_MTU)
         {
-            // Check for overflow of buffer
-            if (slcan_str_index >= SLCAN_MTU)
-            {
-                error_assert(channel, APP_UsbInOverflow, false);
-                slcan_str_index = 0;
-            }
             slcan_str[slcan_str_index++] = chr;
+        }
+        else if (slcan_str_index == SLCAN_MTU)
+        {
+            // Line too long: ignore the rest of it until '\r'. control_parse_command() rejects it as a whole.
+            // Before, the rest was parsed as a new command, which may be a valid one.
+            error_assert(channel, APP_UsbInOverflow, false);
+            slcan_str_index ++;
         }
     }
 

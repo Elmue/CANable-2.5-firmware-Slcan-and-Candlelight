@@ -110,8 +110,15 @@ void control_init()
     }
 }
 
+// buf must have space for SLCAN_MTU + 1 characters.
+// len > SLCAN_MTU means that the line was too long: only the first SLCAN_MTU characters are in buf.
 void control_parse_command(char* buf, int len)
 {
+    // A line that was too long is rejected as a whole. Otherwise its end could be executed as a command.
+    bool too_long = len > SLCAN_MTU;
+    if (too_long)
+        len = SLCAN_MTU;
+
     // IMPORTANT: Terminate the command string with zero
     buf[len] = 0;
 
@@ -127,7 +134,7 @@ void control_parse_command(char* buf, int len)
     }
 
     // Execute Slcan command
-    eFeedback e_Ret = control_parse_str(channel, buf, len);
+    eFeedback e_Ret = too_long ? FBK_InvalidCommand : control_parse_str(channel, buf, len);
     
     // Send feedback
     switch (e_Ret)
@@ -560,8 +567,10 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
     if (tx_header.TxFrameType != FDCAN_REMOTE_FRAME)
     {
         int8_t byte_count = utils_dlc_to_byte_count(dlc_code);
-        // Parse data bytes
-        for (uint8_t i = 0; i < byte_count && parse_loc < len; i++)
+        // Parse data bytes. The count must match the DLC exactly: missing digits fail at the terminating zero.
+        // A command that lost its end (e.g. a host that ignores a partial write() on a non-blocking port)
+        // and was joined with the next command must not be sent with wrong data.
+        for (uint8_t i = 0; i < byte_count; i++)
         {
             uint32_t byte_val;
             if (!utils_parse_hex_value(buf, &parse_loc, 2, &byte_val))
