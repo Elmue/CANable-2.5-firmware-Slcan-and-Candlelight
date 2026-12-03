@@ -45,6 +45,7 @@ int   FifoReadBlob(kFifo* Fifo, uint8_t* Dest, int MaxBytes, int MaxFrames, int*
 void       buf_process_host (uint8_t channel, buf_class* usb_buf);
 void       buf_process_can  (uint8_t channel, buf_class* can_buf);
 bool       buf_store_can_frame (uint8_t channel, uint8_t* can_frame);
+void       buf_send_legacy_echo(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data);
 void       buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint8_t *rx_data, uint32_t fake_echo);
 buf_class* buf_get_inst_for_usb(uint8_t channel);
 
@@ -169,6 +170,8 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
     if (can_is_tx_allowed(channel) != FBK_Success)
     {
         error_assert(channel, APP_CanTxFail, true); // both LED ON
+        if (!GLB_ProtoElmue)
+            buf_send_legacy_echo(channel, &k_CanFrame.header, k_CanFrame.data); // free the Tx slot in the host
         return; // do not send the message
     }
 
@@ -192,18 +195,38 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
         // If Linux cangen does not receive this fake echo, it stops sending after 10 USB OUT transfers
         // and throws a not understandable and misleading error message: "No buffer space available".
 
-        FDCAN_TxHeaderTypeDef* tx_header = &k_CanFrame.header;
-        FDCAN_RxHeaderTypeDef  rx_header;
-        rx_header.Identifier          = tx_header->Identifier;
-        rx_header.IdType              = tx_header->IdType;
-        rx_header.RxFrameType         = tx_header->TxFrameType;
-        rx_header.DataLength          = tx_header->DataLength;
-        rx_header.ErrorStateIndicator = tx_header->ErrorStateIndicator;
-        rx_header.BitRateSwitch       = tx_header->BitRateSwitch;
-        rx_header.FDFormat            = tx_header->FDFormat;
-        rx_header.RxTimestamp         = system_get_timestamp();
+        buf_send_legacy_echo(channel, &k_CanFrame.header, k_CanFrame.data);
+    }
+}
 
-        buf_store_rx_packet_echo(channel, &rx_header, k_CanFrame.data, tx_header->MessageMarker);
+// The legacy protocol sends an echo of the Tx packet back to the host.
+// The host (e.g. Linux gs_usb) has only 10 Tx slots and needs this echo to free the slot of the packet.
+void buf_send_legacy_echo(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data)
+{
+    FDCAN_RxHeaderTypeDef  rx_header;
+    rx_header.Identifier          = tx_header->Identifier;
+    rx_header.IdType              = tx_header->IdType;
+    rx_header.RxFrameType         = tx_header->TxFrameType;
+    rx_header.DataLength          = tx_header->DataLength;
+    rx_header.ErrorStateIndicator = tx_header->ErrorStateIndicator;
+    rx_header.BitRateSwitch       = tx_header->BitRateSwitch;
+    rx_header.FDFormat            = tx_header->FDFormat;
+    rx_header.RxTimestamp         = system_get_timestamp();
+
+    buf_store_rx_packet_echo(channel, &rx_header, tx_data, tx_header->MessageMarker);
+}
+
+// public
+// Called on Tx timeout: discard all packets that are waiting to be sent to CAN bus.
+// For the legacy protocol an echo must be sent for each discarded packet, otherwise the host never frees its Tx slots
+// and stops sending until the interface is closed. (The new protocol does not echo packets that were not sent)
+void buf_drop_tx_packets(uint8_t channel)
+{
+    kCanFrameObject k_CanFrame;
+    while (FifoRead(&buf_inst[channel].can_fifo, &k_CanFrame, sizeof(k_CanFrame), FIFO_ReadNext))
+    {
+        if (!GLB_ProtoElmue)
+            buf_send_legacy_echo(channel, &k_CanFrame.header, k_CanFrame.data);
     }
 }
 
@@ -300,10 +323,12 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
         can_dlc    = tx_frame->can_dlc;
     }
 
+    bool valid = true;
     if (can_dlc < 0 || can_dlc > 15)
     {
         error_assert(channel, APP_CanTxFail, true); // both LED ON
-        return false; // host has sent an invalid DLC or an invalid byte_count
+        valid   = false; // host has sent an invalid DLC or an invalid byte_count
+        can_dlc = 0;
     }
 
     // ------------------------------
@@ -332,23 +357,30 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
 
     if (flags & FRM_FDF) // FDF bit is set if recessive
     {
-        if (!can_using_FD(channel))
-        {
-            // the host tries to send a CAN FD packet in classic mode (data baudrate has not been set)
-            error_assert(channel, APP_CanTxFail, true); // both LED ON
-            return false;
-        }
-
         tx_header.FDFormat = FDCAN_FD_CAN;
 
         // This was totally wrong in the orginal code (fixed by Elmüsoft)
         if (flags & FRM_BRS) // BRS bit is set if recessive
             tx_header.BitRateSwitch = FDCAN_BRS_ON;
+
+        if (!can_using_FD(channel))
+        {
+            // the host tries to send a CAN FD packet in classic mode (data baudrate has not been set)
+            error_assert(channel, APP_CanTxFail, true); // both LED ON
+            valid = false;
+        }
     }
 
     tx_header.DataLength = can_dlc;
 
-    return buf_store_tx_packet(channel, &tx_header, frame_data);
+    if (valid && buf_store_tx_packet(channel, &tx_header, frame_data))
+        return true;
+
+    // The packet will never be sent. The legacy host waits for the echo to free its Tx slot.
+    if (!GLB_ProtoElmue)
+        buf_send_legacy_echo(channel, &tx_header, frame_data);
+
+    return false;
 }
 
 // Enqueue a packet for CAN bus.

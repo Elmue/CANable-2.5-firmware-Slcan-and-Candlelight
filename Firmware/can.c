@@ -420,6 +420,12 @@ void can_process(uint8_t channel, uint32_t tick_now)
         // for bus load calculation
         inst->bit_count_total += can_calc_bit_count_in_frame(inst, rx_header->DataLength, rx_header->RxFrameType, rx_header->IdType, rx_header->FDFormat, rx_header->BitRateSwitch);
 
+        // Other nodes are sending successfully. Own pending Tx packets are only waiting because they lose arbitration
+        // on a busy bus. This is not a Tx timeout --> restart the timeout, so these packets are not aborted.
+        // If own packets produce errors (e.g. no ACK) the node goes into Error Passive and the timeout stays active.
+        if (inst->tx_pending > 0 && !inst->cur_status.ErrorPassive && !inst->cur_status.BusOff)
+            inst->last_tx_tick = tick_now;
+
         led_flash_RX(channel); // flash 15 ms
 
         __DMB(); // the element must be completely processed before the interrupt may overwrite it
@@ -477,7 +483,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
     {
         HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
         inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
-        buf_clear_fifos(channel, true, false);
+        buf_drop_tx_packets(channel);
         error_assert(channel, APP_CanTxTimeout, false);
     }
 
@@ -569,7 +575,7 @@ void can_recover_bus_off(uint8_t channel, uint32_t tick_now)
 
             HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
             inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
-            buf_clear_fifos(channel, true, false);
+            buf_drop_tx_packets(channel);
 
             HAL_FDCAN_Stop (&inst->handle);
             HAL_FDCAN_Start(&inst->handle);
