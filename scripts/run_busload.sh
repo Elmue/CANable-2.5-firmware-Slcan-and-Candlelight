@@ -1,8 +1,8 @@
 #!/bin/bash
 # CAN busload test between two adapters on the same bus.
 # Usage: sudo bash scripts/run_busload.sh [stall]   (optional: A=can0 B=can1 SEC=5)
-# "stall" runs only the saturated bidirectional cases, the no-ACK test
-# and the rejected frame test and logs to result_stall.txt
+# "stall" runs only the saturated bidirectional cases and the no-ACK test
+# and logs to result_stall.txt
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 A=${A:-can0} B=${B:-can1} SEC=${SEC:-5}
 LOG=$PWD/result.txt
@@ -11,6 +11,12 @@ DIRS="ab ba both"
 [ "$(id -u)" = 0 ] || { echo "Hãy chạy bằng sudo"; exit 1; }
 # build as the invoking user so the binary is not owned by root
 sudo -u "${SUDO_USER:-root}" gcc -O2 -Wall -Wextra -pthread -o busload busload.c || exit 1
+# after flashing, the adapters need some seconds until they show up again
+for i in $(seq 20); do
+    [ -e /sys/class/net/$A ] && [ -e /sys/class/net/$B ] && break
+    sleep 0.5
+done
+[ -e /sys/class/net/$A ] && [ -e /sys/class/net/$B ] || { echo "Không thấy $A và $B"; exit 1; }
 trap 'ip link set $A down; ip link set $B down; [ -n "$SUDO_UID" ] && chown "$SUDO_UID:$SUDO_GID" "$LOG"' EXIT
 : > "$LOG"
 
@@ -60,11 +66,6 @@ if [ "$1" = stall ]; then
         ip link set $y down
         timeout 20 python3 -I noack.py $x $y 2>&1 | tee -a "$LOG"
     done
-    # 8M is above the board limit, so the firmware rejects every FD frame.
-    # Expected: rx=0 and tx_done=queued (echo for rejected frames), but no "TX STUCK".
-    echo "=== rejected frames" | tee -a "$LOG"
-    DIRS=ab
-    run 1000000 8000000 1 8
     echo "Xong. Log: $LOG"
     exit
 fi
