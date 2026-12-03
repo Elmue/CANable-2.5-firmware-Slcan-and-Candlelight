@@ -419,13 +419,6 @@ void control_setup_OUT_data()
                     ELM_LastError = FBK_AdapterMustBeClosed;
                     return;
                 }
-                // The flag GS_DevFlagCAN_FD is superfluous for this command.
-                // CAN FD is enabled automatically as soon as a data bitrate has been set with GS_ReqSetBitTimingFD.
-                if ((dev_Mode->flags & GS_DevFlagCAN_FD) > 0 && !can_using_FD(channel))
-                {
-                    ELM_LastError = FBK_BaudrateNotSet; // CAN FD data bitrate not set --> CAN FD not possible
-                    return;
-                }
             }
 
             // ------------------------- 2.) Set Flags -------------------------------------
@@ -461,6 +454,17 @@ void control_setup_OUT_data()
 
             if (dev_Mode->mode == GS_ModeStart)
             {
+                // The flag GS_DevFlagCAN_FD is superfluous for this command.
+                // CAN FD is enabled automatically as soon as a data bitrate has been set with GS_ReqSetBitTimingFD.
+                // This check must come AFTER setting GLB_UserFlags: A legacy host does not notice this error and sends packets.
+                // The echo of these rejected packets must have the format that the host expects (with or without timestamp),
+                // otherwise the host discards the echo and never frees its Tx slot.
+                if ((dev_Mode->flags & GS_DevFlagCAN_FD) > 0 && !can_using_FD(channel))
+                {
+                    ELM_LastError = FBK_BaudrateNotSet; // CAN FD data bitrate not set --> CAN FD not possible
+                    return;
+                }
+
                 uint32_t open_mode = FDCAN_MODE_NORMAL;
                 if ((dev_Mode->flags & GS_DevFlagListenOnly) > 0)
                 {
