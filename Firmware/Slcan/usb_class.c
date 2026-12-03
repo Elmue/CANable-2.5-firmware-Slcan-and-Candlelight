@@ -146,7 +146,7 @@ __ALIGN_BEGIN uint8_t USBD_ConfigDescFS[] __ALIGN_END =
     0x01,                           // bNumEndpoints: One endpoints used 
     0x02,                           // bInterfaceClass: Communication Interface Class 
     0x02,                           // bInterfaceSubClass: Abstract Control Model 
-    0x01,                           // bInterfaceProtocol: Common AT commands 
+    0x00,                           // bInterfaceProtocol: none. Not 0x01 = AT commands: then ModemManager probes the port with AT commands
     0x00,                           // iInterface:  (String not used) 
 
     // Header Functional Descriptor
@@ -244,7 +244,7 @@ __ALIGN_BEGIN uint8_t USBD_ConfigDescHS[] __ALIGN_END =
     0x01,                           // bNumEndpoints: One endpoints used 
     0x02,                           // bInterfaceClass: Communication Interface Class 
     0x02,                           // bInterfaceSubClass: Abstract Control Model 
-    0x01,                           // bInterfaceProtocol: Common AT commands 
+    0x00,                           // bInterfaceProtocol: none. Not 0x01 = AT commands: then ModemManager probes the port with AT commands
     0x00,                           // iInterface:  (String not used) 
 
     // Header Functional Descriptor
@@ -340,7 +340,7 @@ __ALIGN_BEGIN uint8_t USBD_OtherSpeedDesc[] __ALIGN_END =
     0x01,                           // bNumEndpoints: One endpoints used 
     0x02,                           // bInterfaceClass: Communication Interface Class 
     0x02,                           // bInterfaceSubClass: Abstract Control Model 
-    0x01,                           // bInterfaceProtocol: Common AT commands 
+    0x00,                           // bInterfaceProtocol: none. Not 0x01 = AT commands: then ModemManager probes the port with AT commands
     0x00,                           // iInterface:  (String not used) 
 
     // Header Functional Descriptor
