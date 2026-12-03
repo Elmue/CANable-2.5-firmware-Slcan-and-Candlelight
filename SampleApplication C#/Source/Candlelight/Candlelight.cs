@@ -62,30 +62,35 @@ public class Candlelight : IDisposable
 
     enum eUsbRequest : byte
     {
-        SetHostFormat = 0, // not implemented (send UInt32 = 0x0000beef) 
-        SetBitTiming,      // kBitTiming  
-        SetDeviceMode,     // kDeviceMode 
-        BerrReport,        // not implemented
-        GetCapability,     // kCapability    
-        GetDeviceVersion,  // kDeviceVersion       
-        GetTimestamp,      // UInt32         
-	    Identify,          // UInt32 = 0,1 blink the Rx + Tx LEDs
-	    GetUserID,         // not implemented           
-	    SetUserID,         // not implemented           
-	    SetBitTimingFD,    // kBitTiming                
-	    GetCapabilityFD,   // kCapabilityFD             
-	    SetTermination,    // UInt32 (eTermination)     
-	    GetTermination,    // UInt32 (eTermination)     
-	    GetState,          // not implemented (eCanState ?)
-        // ------- ElmüSoft -------
-        GetBoardInfo = 20, // kBoardInfo: get name about target board and processor
-        SetFilter,         // kFilter: set up to 8 acceptance mask filters
-        GetLastError,      // Byte: get the eFeedback error of the last SETUP request. This works also in legacy mode!
-        SetBusLoadReport,  // Byte: enable busload report in percent to be sent in a user defined interval
-        SetPinStatus,      // kPinStatus: set, reset, enable, disable,... processor pins
-        GetPinStatus,      // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
-        ReadFlash,         // Read  user data from a segment in flash memory
-        WriteFlash,        // Write user data to   a segment in flash memory
+        // ---------- GS commands added by Geschwister Schneider -----------
+        SetHostFormat = 0,  // not implemented (send UInt32 = 0x0000beef) 
+        SetBitTiming,       // kBitTiming  
+        SetDeviceMode,      // kDeviceMode 
+        BerrReport,         // not implemented
+        GetCapability,      // kCapability    
+        GetDeviceVersion,   // kDeviceVersion       
+        GetTimestamp,       // UInt32         
+	    Identify,           // UInt32 = 0,1 blink the Rx + Tx LEDs
+	    GetUserID,          // not implemented           
+	    SetUserID,          // not implemented           
+	    SetBitTimingFD,     // kBitTiming                
+	    GetCapabilityFD,    // kCapabilityFD             
+	    SetTermination,     // UInt32 (eTermination)     
+	    GetTermination,     // UInt32 (eTermination)     
+	    GetState,           // not implemented (eCanState ?)
+        
+        // ----------- ELM commands added by ElmüSoft -----------
+        GetBoardInfo = 20,  // kBoardInfo: get name about target board and processor
+        SetFilter,          // kFilter: set up to 8 acceptance mask filters
+        GetLastError,       // Byte: get the eFeedback error of the last SETUP request. This works also in legacy mode!
+        SetBusLoadReport,   // Byte: enable busload report in percent to be sent in a user defined interval
+        SetPinStatus,       // kPinStatus: set, reset, enable, disable,... processor pins
+        GetPinStatus,       // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
+        ReadFlash,          // Read  user data from a segment in flash memory
+        WriteFlash,         // Write user data to   a segment in flash memory
+
+        // ----------- MKB commands added by Marc Kleine Budde -----------
+        RecoverBusOff = 32, // Recover from Bus Off state manually by SETUP command
     }
 
     enum eDevMode : int
@@ -97,6 +102,7 @@ public class Candlelight : IDisposable
     [FlagsAttribute]
     public enum eDeviceFlags : int // also used to report available features
     {
+        // --------------- GS Flags added by Geschwister Schneider --------------------
         None                = 0,
         ListenOnly          = 0x00001, // Alone: Bus Monitoring,    Loopback + ListenOnly: Internal Loopback
         Loopback            = 0x00002, // Alone: External Loopback, Loopback + ListenOnly: Internal Loopback
@@ -112,10 +118,15 @@ public class Candlelight : IDisposable
         Termination         = 0x00800, // termination resistor can be switched on/off by software
         BerrReporting       = 0x01000, // not implemented
         GetState            = 0x02000, // not implemented
-        // ------- ElmüSoft -------
+        
+        // --------------- ELM Flags added by ElmüSoft --------------------
         ProtocolElmue       = 0x04000, // ElmüSoft protocol
         SendUsbBlobs        = 0x08000, // send blobs over USB
+
+        // --------------- MKB Flags added by Marc Kleine Budde --------------------
         LegacyFilters       = 0x10000, // not implemented
+        TDC_Settings        = 0x20000, // not implemented
+        ManualRecover       = 0x40000, // disable automatic Bus Off recovery, use RecoverBusOff() for manual recovery
     }
 
     enum eTermination : int
@@ -156,21 +167,18 @@ public class Candlelight : IDisposable
         // data[5] = eAppFlags
         // data[6] = Tx Error counter
         // data[7] = Rx Error counter
-        Tx_Timeout           = 0x0001,   // TX timeout (treated separately)
+        Tx_Timeout           = 0x0001,   // Tx timeout (treated separately)
         Arbitration_lost     = 0x0002,   // lost arbitration
         // -------- useless ---------
-        Controller_problem   = 0x0004,   // bus status has changed in data[1]   (useless flag, information already in byte 1)
-        Protocol_violation   = 0x0008,   // protocol violations    in data[2+3] (useless flag, information already in byte 2,3)
-        Transceiver_error    = 0x0010,   // transceiver status     in data[4]   (useless flag, information already in byte 4)
+        Controller_problem   = 0x0004,   // bus status has changed     in data[1]   (stupid useless flag, information already in byte 1)
+        Protocol_violation   = 0x0008,   // protocol violations stored in data[2+3] (stupid useless flag, information already in bytes 2,3)
+        Transceiver_error    = 0x0010,   // transceiver status  stored in data[4]   (stupid useless flag, information already in byte 4)   
         // ---------------------------
-        No_ACK_received      = 0x0020,   // received no ACK on transmission
+        No_ACK_received      = 0x0020,   // no ACK received on transmission
         Bus_Off              = 0x0040,   // bus off  (treated separately)
-        Bus_Error            = 0x0080,   // bus error
-        Controller_restarted = 0x0100,   // controller restarted 
+        Bus_Error            = 0x0080,   // bus error, not used in legacy firmware
+        Controller_restarted = 0x0100,   // controller restarted, recovery from Bus Off
         CRC_Error            = 0x0200,   // CRC error (added by ElmüSoft)
-        MASK_Display         = 0xFFFF & ~(Tx_Timeout | Bus_Off | Controller_problem | Protocol_violation | Transceiver_error),
-        // ---------------------------
-        // ErrorFlag            = 0x20000000 (legacy only)
     }
 
     // see can_parse_error_status() in firmware
@@ -869,7 +877,7 @@ public class Candlelight : IDisposable
     // Adapt this to the latest available CANable 2.5 firmware version.
     // It shows an error to upload the latest firmware to the adapter.
     // The version number is BCD encoded (0x251218 = 18.dec.2025)
-    const int MIN_FIRMWARE = 0x261119;
+    const int MIN_FIRMWARE = 0x261203;
 
     // must be equal to MAX_BLOB_SIZE in candlelight_def.h in firmware
     const int MAX_BLOB_SIZE = 2048;
@@ -1326,6 +1334,18 @@ public class Candlelight : IDisposable
             throw new Exception("The device must be opened for the Candlelight interface.");
 
         return CtrlTransfer<Byte[]>((Byte)eUsbRequest.ReadFlash, eDirection.In, u8_Segment);
+    }
+
+    // Recover from Bus Off manually.
+    // This is only required if flag eDeviceFlags.ManualRecover has been set when opening the adapter,
+    // otherwise the firmware automatically recovers from Bus Off after 100 ms.
+    // If Bus Off is already recovering or if bus is active this command has no effect.
+    public void RecoverBusOff()
+    {
+        if (!mb_InitDone || mi_WinUSB.Interface.Number == FIRMW_UPDATE_INTERFACE)
+            throw new Exception("The device must be opened for the Candlelight interface.");
+
+        CtrlTransfer((Byte)eUsbRequest.RecoverBusOff, eDirection.Out, mu8_Channel, new Byte[0]);
     }
 
     // -------------------------------------------------------------------------------------

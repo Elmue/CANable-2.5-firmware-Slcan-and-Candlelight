@@ -274,9 +274,10 @@ class Program
             s_Action = "Error starting CAN bus.";
 
             eDeviceFlags e_DevFlags = eDeviceFlags.None;
-            // e_DevFlags |= eDeviceFlags.OneShot;    // turn off automatic re-transmission
-            // e_DevFlags |= eDeviceFlags.ListenOnly; // silent mode
-            // e_DevFlags |= eDeviceFlags.Loopback;   // loopback mode
+            // e_DevFlags |= eDeviceFlags.OneShot;       // turn off automatic re-transmission
+            // e_DevFlags |= eDeviceFlags.ListenOnly;    // silent mode
+            // e_DevFlags |= eDeviceFlags.Loopback;      // loopback mode
+            // e_DevFlags |= eDeviceFlags.ManualRecover; // turn off automatic Bus Off recovery and use Candlelight.RecoverBusOff()
 
             // If you turn off eDeviceFlags.Timestamp, operating system timestamps will be used.
             // Firmware timestamps produce more USB traffic and are not available for sent packets.
@@ -326,7 +327,8 @@ class Program
                 SendSlowTxPackets(ref s64_LastStamp);
 
             // exit if the user hits ENTER
-            if (Utils.CheckConsoleEnterPressed())
+            int s32_Key = Utils.GetKeyboardInput();
+            if (s32_Key == 13) // VK_RETURN
                 break;
         }
     }

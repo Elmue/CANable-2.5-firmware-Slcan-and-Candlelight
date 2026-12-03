@@ -40,7 +40,7 @@ using namespace CANable;
 // Adapt this to the latest available CANable 2.5 firmware version.
 // It shows an error to upload the latest firmware to the adapter.
 // The version number is BCD encoded (0x251218 = 18.dec.2025)
-#define MIN_FIRMWARE      0x261119
+#define MIN_FIRMWARE      0x261203
 // must be equal to CAN_QUEUE_SIZE in buffer.h in the firmware
 #define CAN_QUEUE_SIZE    64
 
@@ -754,6 +754,19 @@ uint32_t Candlelight::ReadFlash(uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t
     return CtrlTransfer(DIR_In, ELM_ReqReadFlash, u8_Segment, u8_Buffer, u16_BufSize, pu32_DataRead);
 }
 
+// Recover from Bus Off manually.
+// This is only required if flag MKB_DevFlagManualRecover has been set when opening the adapter,
+// otherwise the firmware automatically recovers from Bus Off after 100 ms.
+// If Bus Off is already recovering or if bus is active this command has no effect.
+uint32_t Candlelight::RecoverBusOff()
+{
+    if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
+        return ERR_OPERATION_INVALID;
+
+    uint8_t u8_Dummy;
+    return CtrlTransfer(DIR_Out, MKB_ReqRecoverBusOff, mu8_Channel, &u8_Dummy, 0);
+}
+
 // --------------------------------------------------------------------
 
 // Send a SETUP request to the firmware
@@ -978,8 +991,9 @@ string Candlelight::FormatCanErrors(kErrorElmue* pk_Error, eErrorBusStatus* pe_B
     // Error cause
     if (e_ID    & ERID_No_ACK_received)             s_Mesg += "No ACK received, ";
     if (e_ID    & ERID_CRC_Error)                   s_Mesg += "CRC Error, ";
+    if (e_ID    & ERID_Controller_restarted)        s_Mesg += "Controller restarted, "; // Bus Off recovered
     if (e_Byte2 & ER2_Bit_stuffing_error)           s_Mesg += "Bit Stuffing Error, ";
-    if (e_Byte2 & ER2_Frame_format_error)           s_Mesg += "Frame Format Error, ";    // e.g. CAN FD frame received in classic mode
+    if (e_Byte2 & ER2_Frame_format_error)           s_Mesg += "Frame Format Error, ";   // e.g. CAN FD frame received in classic mode
     if (e_Byte2 & ER2_Unable_to_send_dominant_bit)  s_Mesg += "Dominant Bit Error, ";
     if (e_Byte2 & ER2_Unable_to_send_recessive_bit) s_Mesg += "Recessive Bit Error, ";
 

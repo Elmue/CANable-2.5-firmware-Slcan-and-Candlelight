@@ -12,19 +12,20 @@
 // This enum is used for Slcan and for Candlelight
 typedef enum // 32 bit
 {
-    USR_Retransmit  = 0x01, // re-transmit packets that have not been ACKnowledged
-    USR_TxEcho      = 0x02, // report packets to the host that have been sent successfully, for Candlelight set Tx marker = 0 to turn off echo
-    USR_ReportESI   = 0x04, // report the ESI flag of received packets (Candlelight: always ON)
-    USR_ErrorReport = 0x08, // report error status every 100 ms if it has changed, report unchanged errors every 3 seconds. (Candlelight: always ON)
-    USR_DebugReport = 0x10, // enable ASCII debug messages to the host (Candlelight: enabled with ELM_DevFlagProtocolElmue)
-    USR_Feedback    = 0x20, // enable feedback mode (return execution status of a command with enum eFeedback) (Candlelight uses ELM_ReqGetLastError instead)
-    USR_Timestamp   = 0x40, // send timestamps to the host
-    USR_SendBlobs   = 0x80, // allow to send multiple CAN frames packed together in blobs over USB
+    USR_Retransmit  = 0x001, // re-transmit packets that have not been ACKnowledged
+    USR_TxEcho      = 0x002, // report packets to the host that have been sent successfully, for Candlelight set Tx marker = 0 to turn off echo
+    USR_ReportESI   = 0x004, // report the ESI flag of received packets (Candlelight: always ON)
+    USR_ErrorReport = 0x008, // report error status every 100 ms if it has changed, report unchanged errors every 3 seconds. (Candlelight: always ON)
+    USR_DebugReport = 0x010, // enable ASCII debug messages to the host (Candlelight: enabled with ELM_DevFlagProtocolElmue)
+    USR_Feedback    = 0x020, // enable feedback mode (return execution status of a command with enum eFeedback) (Candlelight uses ELM_ReqGetLastError instead)
+    USR_Timestamp   = 0x040, // send timestamps to the host
+    USR_SendBlobs   = 0x080, // allow to send multiple CAN frames packed together in blobs over USB
+    USR_AutoRecover = 0x100, // automatic recovery from Bus Off state is enabled
     // --------------------
     // IMPORTANT:
     // Never *EVER* modify these defaults!!! You will break all applications that have been written for CANable adapters!
-    USR_SlcanDefault  = USR_Retransmit,
-    USR_CandleDefault = USR_Retransmit | USR_TxEcho | USR_ErrorReport | USR_ReportESI,
+    USR_SlcanDefault  = USR_Retransmit | USR_AutoRecover,
+    USR_CandleDefault = USR_Retransmit | USR_AutoRecover | USR_TxEcho | USR_ErrorReport | USR_ReportESI,
 } eUserFlags;
 
 typedef struct

@@ -16,6 +16,7 @@ typedef struct
     uint8_t          tx_err_count;   // Tx Error Count (0 ... 255) >= 96 --> warning, >= 128 --> passive, >= 248 --> bus off
     uint8_t          rx_err_count;   // Rx Error Count (0 ... 255) >= 96 --> warning, >= 128 --> passive, >= 248 --> bus off
     bool             back_to_active; // the bus has returned from a previous Warning, Passive or Off state to Active
+    bool             ctrl_restarted; // controller restarted (recovered from Bus Off)
 } kCanErrorState;
 
 typedef struct

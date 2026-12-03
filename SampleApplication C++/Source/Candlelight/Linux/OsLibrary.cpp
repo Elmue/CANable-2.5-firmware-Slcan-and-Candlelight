@@ -452,14 +452,6 @@ void OsLibrary::ClearConsole()
 // ===================================== Console IN =====================================
 
 // static
-// Check if the user has pressed the ENTER key in the console (non-blocking function)
-bool OsLibrary::CheckConsoleEnterPressed()
-{
-    int s32_Ascii = GetKeyboardInput();
-    return s32_Ascii == 10 || s32_Ascii == 13;
-}
-
-// static
 // Wait until the user hits a key, returns the ASCII code (blocking function)
 int OsLibrary::WaitConsoleChar()
 {

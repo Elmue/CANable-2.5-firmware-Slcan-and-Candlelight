@@ -92,6 +92,7 @@ public:
     uint32_t   IsBootPinEnabled(bool* pb_Enabled);
     uint32_t   ReadFlash (uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t u16_BufSize, uint32_t* pu32_DataRead);
     uint32_t   WriteFlash(uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t u16_DataLen);
+    uint32_t   RecoverBusOff();
     // ------------------------------------
     inline uint32_t        EnumDevices(bool b_GetCandlelight, vector<kUsbDevice>* pi_Devices) 
                                             { return  mi_OsLibrary.EnumDevices(b_GetCandlelight, pi_Devices); }

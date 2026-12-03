@@ -1383,6 +1383,15 @@
 </div>
 
 
+<a name="BusOff_Recovery"></a>
+<h3>Bus Off Recovery</h3>
+<div>Bus Off is the most severe hardware error that can happen, for example when the wrong baudrate is configured.</div>
+<div>When the processor detects data corruption it turns off the tranceiver to avoid disturbing traffic of other controllers.</div>
+<div>Normally you must close the adapter and open it again with the corrected settings.</div>
+<div>But for the purpose of <b>testing</b> the firmware <b>automatically</b> recovers from Bus Off after a delay of 100 ms.</div>
+<div>This delay is required to reduce the disturbance of bus traffic to a maximum of 10 attempts per second to transmit data.</div>
+<div>If you connect to a <b>real CAN bus</b> of a vehicle it is recommended to <b>turn off</b> automatic Bus Off Recovery.</div>
+
 <a name="Transmit_Timeout"></a>
 <h3>Transmit Timeout</h3>
 <div>If automatic retransmission is enabled and the processor does not receive an ACK it goes into <b>Tx Bus Passive</b> state.</div>
@@ -1631,6 +1640,8 @@
     <tr><td>"M0\r"</td><td>Closed</td><td>legacy</td><td>Disable silent mode</td><td>The next command "O\r" will open in normal mode</td></tr>
     <tr><td>"MA\r"</td><td>Closed</td><td>100</td><td>Enable Auto Retransmission mode (same as A1)</td><td>Retransmit packets until they are acknowledged</td></tr>
     <tr><td>"Ma\r"</td><td>Closed</td><td>100</td><td>Disable Auto Retransmission mode (same as A0)</td><td>Enable one-shot mode</td></tr>
+    <tr><td>"MB\r"</td><td>Open/Closed</td><td>106</td><td>Enable Automatic Bus Off Recovery</td><td>After 100 ms Bus Off state the controller is restarted</td></tr>
+    <tr><td>"Mb\r"</td><td>Open/Closed</td><td>106</td><td>Disable Automatic Bus Off Recovery</td><td>Bus Off is not recovered (see <a href="#BusOff_Recovery">Bus Off Recovery</a>)</td></tr>    
     <tr><td>"MD\r"</td><td>Open/Closed</td><td>100</td><td>Enable Debug Messages</td><td>Firmware sends string messages to the host</td></tr>
     <tr><td>"Md\r"</td><td>Open/Closed</td><td>100</td><td>Disable Debug Messages</td><td>Do not send debug messages</td></tr>
     <tr><td>"ME\r"</td><td>Open/Closed</td><td>100</td><td>Enable CAN Error reports</td><td>CAN errors are sent to the host</td></tr>
@@ -2175,6 +2186,7 @@
 <li><div><b>14.Sep.2026</b>: <span class="Red">Anniversary Release</span> Bugfix: Hardware timestamps were sometimes jumping backwards. Added <a href="#Demo_Application">Python demo</a>.</div>
 <li><div><b>01.Oct.2026</b>: Improved buffer in firmware. New <a href="#Busload_Demo">Busload Demo</a> generates 100% busload in C++, C# and Python.</div>
 <li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to rako233).</div>
+<li><div><b>03.Dec.2026</b>: Automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
 <li><div class="Grey">Any future versions will be listed here.</div>
 </ul>
 
@@ -2183,12 +2195,13 @@
 
 <a name="Slcan_Versions"></a>
 <h3>Slcan Versions</h3>
-<div>The first version created by ElmüSoft was Slcan 100.</div>
+<div>Slcan 100 (since 14.Sep.2025) the first version created by ElmüSoft.</div>
 <div>Slcan 101 (since 04.Mar.2026) adds support for adapters with <a href="#Multi_Channel">multiple CAN channels</a>.</div>
 <div>Slcan 102 (since 16.Apr.2026) allows to read/write user data from/to the <a href="#RW_Flash">flash memory</a> and returns the serial number.</div>
 <div>Slcan 103 (since 17.May.2026) adds more Slcan baudrates, reports HAL version.</div>
-<div>Slcan 104 (since 25.May.2026) adds bridge filters.</div>
+<div>Slcan 104 (since 25.May.2026) adds <a href="#Bridge">bridge filters</a>.</div>
 <div>Slcan 105 (since 06.Jun.2026) legacy Slcan feedback added: CR / BEL character.</div>
+<div>Slcan 106 (since 03.Dec.2026) automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
 
 <div>&nbsp;</div>
 <div>&nbsp;</div>

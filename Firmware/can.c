@@ -15,6 +15,7 @@
 
 #define SECOND_SAMPL_POINT_PERCENT     50  // Secondary Sample Point at 50% of data bit for TDC compensation
 #define CAN_TX_TIMEOUT                500  // after 500 ms cancel pending Tx requests --> clear FIFO and packet buffer
+#define AUTO_BUSOFF_RECOVER_DELAY     100  // automatic recovery from Bus Off after 100 ms
 
 // ----- Globals
 eUserFlags           GLB_UserFlags[CHANNEL_COUNT];
@@ -36,6 +37,7 @@ void      can_print_info(uint8_t channel);
 bool      can_apply_host_filters(can_class* inst);
 uint32_t  can_calc_bit_count_in_frame(can_class* inst, uint32_t DataLength, uint32_t FrameType, uint32_t IdType, uint32_t FDFormat, uint32_t BitRateSwitch);
 void      can_forward_bridge_packet(can_class* inst, FDCAN_RxHeaderTypeDef* rx_header, uint8_t* rx_data);
+void      can_recover_bus_off(uint8_t channel, uint32_t tick_now);
 
 // Initialize CAN peripheral settings, but don't actually start the peripheral
 // called from the main loop
@@ -114,7 +116,7 @@ eFeedback can_open(uint8_t channel, uint32_t mode)
     // Nominal baudrate is mandatory
     if (inst->bitrate_nominal.Brp == 0)
         return FBK_BaudrateNotSet;
-    
+
     // ------------------- Reset ------------------------
 
     if (!can_is_any_open())
@@ -126,15 +128,16 @@ eFeedback can_open(uint8_t channel, uint32_t mode)
 
     buf_clear_fifos(channel, true, true);
     error_init(channel);
-    
+
     inst->bitrate_printed_once = false;
     inst->delay_printed_once   = false;
-    inst->recover_bus_off      = false;
+    inst->recover_state        = Rec_Off;
+    inst->recover_due_time     = 0;
     inst->bit_count_total      = 0;
     inst->busload_counter      = 0;
     inst->old_busload_pct      = 0;
     inst->tx_pending           = 0;
-   
+
     // ------------------ Stop blink ----------------------
 
     // stop identify blinking on all channels
@@ -142,7 +145,7 @@ eFeedback can_open(uint8_t channel, uint32_t mode)
     {
         led_blink_identify(C, false);
     }
-    
+
     // ------------------ Init FDCAN ----------------------
 
     FDCAN_InitTypeDef* init = &inst->handle.Init;
@@ -279,7 +282,7 @@ void can_close(uint8_t channel)
     // It should not generate an error if the adapter is closed twice
     if (!inst->is_open)
         return;
-    
+
     HAL_FDCAN_Stop  (&inst->handle);
     HAL_FDCAN_DeInit(&inst->handle);
 
@@ -318,7 +321,7 @@ void can_send_packet(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t*
 }
 
 // Process data from CAN tx/rx circular buffers
-// This function is called approx 100 times in one millisecond (on STM32G431)
+// This function is called approx 100 times in one millisecond (at 160 MHz clock)
 void can_process(uint8_t channel, uint32_t tick_now)
 {
     can_class* inst = &can_inst[channel];
@@ -335,7 +338,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
     // they have sent a fake event immediately after dispatching the packet, no matter if it really was sent or not.
     FDCAN_TxEventFifoTypeDef tx_event;
     if (HAL_FDCAN_GetTxEvent(&inst->handle, &tx_event) == HAL_OK)
-    {       
+    {
         // Here tx_event.EventType is FDCAN_TX_EVENT if auto retransmission is enabled.
         // Here tx_event.EventType is FDCAN_TX_IN_SPITE_OF_ABORT if auto retransmission is disabled.
         // "In DAR mode (Disable Auto Retransmission) all transmissions are automatically canceled after
@@ -345,7 +348,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
         {
             buf_store_tx_echo(channel, &tx_event);
         }
-        
+
         // In loopback mode do not count the same packet twice (Tx == Rx at the same time without delay)
         // In bus montoring mode and restricted mode sending packets is not possible.
         if (inst->handle.Init.Mode == FDCAN_MODE_NORMAL)
@@ -418,11 +421,16 @@ void can_process(uint8_t channel, uint32_t tick_now)
         __HAL_FDCAN_CLEAR_FLAG(&inst->handle, FDCAN_FLAG_RX_FIFO1_MESSAGE_LOST);
     }
 
-    // ------------------------- Refresh Bus Status ---------------------------------
+    // ------------------------- Refresh Bus Status -----------------------------
 
     HAL_FDCAN_GetProtocolStatus(&inst->handle, &inst->cur_status);
 
-    // ----------------------------- Transmit Timeout -----------------------------
+    if (inst->cur_status.BusOff && inst->recover_state == Rec_Off && (GLB_UserFlags[channel] & USR_AutoRecover))
+    {
+        can_schedule_busoff_recovery(channel, true); // auto recover in 100 ms
+    }
+
+    // ------------------------- Transmit Timeout -------------------------------
 
     // If a message hangs longer than a few milliseconds in the Tx FIFO this means that it was not acknowledged.
     // The processor continues to send the message !!ETERNALLY!! producing a bus load of 95%.
@@ -431,7 +439,7 @@ void can_process(uint8_t channel, uint32_t tick_now)
     if (inst->tx_pending > 0 && (int32_t)(tick_now - inst->last_tx_tick) >= CAN_TX_TIMEOUT)
     {
         HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
-        inst->tx_pending = 0;        
+        inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
         buf_clear_fifos(channel, true, false);
         error_assert(channel, APP_CanTxTimeout, false);
     }
@@ -475,49 +483,71 @@ void can_process(uint8_t channel, uint32_t tick_now)
     // Report pending errors to the host, if they are due.
     control_report_errors(channel, tick_now);
 
-    // Revover Bus Off AFTER printing error Bus Off to the debug output!
-    can_recover_bus_off(channel);
+    // check if Bus Off recovery is due and then execute it (after error reporting!)
+    can_recover_bus_off(channel, tick_now);
 }
 
-// ATTENTION:
-// The state BusOff (after 248 Tx errors) is a fatal situation where the CAN module is completely blocked.
-// No further transmit operations are possible.
-// And the FDCAN module will never recover alone from this situation.
-// If the adapter is once in Bus Off state it will hang there eternally.
-// The recovery process may take up to 200 ms for low baudrates (10 kBaud).
-// The adapter easily goes into bus off state if you try to communicate between 2 adapters with a different baudrate.
-// This function must be called after reporting BusOff to the host.
-void can_recover_bus_off(uint8_t channel)
+// Start a Bus Off recovery with an optional delay.
+// Nothing will happen if this function is called while the bus is already recovering or active.
+// Bus Off is a severe hardware error for example because of a wrong baudrate setting.
+// The processor completely disconnects from CAN bus to avoid disturbing traffic of other CAN controllers.
+// To avoid massive data corruption in case of wrong settings, the automatic recovery starts after a delay of 100 ms.
+void can_schedule_busoff_recovery(uint8_t channel, bool delay)
 {
     can_class* inst = &can_inst[channel];
-    if (!inst->is_open)
-        return;
 
-    if (inst->cur_status.BusOff)
+    // + 1 --> assure that the due time is always in the future
+    uint32_t due_tick = HAL_GetTick() + (delay ? AUTO_BUSOFF_RECOVER_DELAY : 1);
+
+    // command MKB_ReqRecoverBusOff received after auto recovery had already set a delay of 100 ms
+    if (inst->recover_state == Rec_Schedule && !delay)
+        inst->recover_due_time = due_tick;
+
+    if (inst->recover_state == Rec_Off)
     {
-        if (!inst->recover_bus_off)
+        inst->recover_due_time = due_tick;
+        inst->recover_state    = Rec_Schedule;
+    }
+}
+
+// The adapter easily goes into Bus Off state if you try to communicate between 2 adapters with a different baudrate.
+// The processor detects data corruption and turns off the transceiver. No further transmit operations are possible.
+// The FDCAN module will not recover alone from this situation. The adapter must be closed and opened again.
+// If the adapter is once in Bus Off state it will hang there eternally, except a Bus Off Recovery is executed.
+// The recovery process may take up to 200 ms for low baudrates (10 kBaud).
+// This function is called approx 100 times in one millisecond (at 160 MHz clock)
+void can_recover_bus_off(uint8_t channel, uint32_t tick_now)
+{
+    can_class* inst = &can_inst[channel];
+
+    if (inst->cur_status.BusOff) // bus is off after severe hardware error
+    {
+        if (inst->recover_state == Rec_Schedule)
         {
-            inst->recover_bus_off = true;
+            if (inst->recover_due_time != tick_now)
+                return;
+
+            inst->recover_state = Rec_Recover;
             control_send_debug_mesg(channel, ">> Start recovery from Bus Off");
 
             HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
-            
             inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
-            
+            buf_clear_fifos(channel, true, false);
+
             HAL_FDCAN_Stop (&inst->handle);
             HAL_FDCAN_Start(&inst->handle);
         }
     }
-    else
+    else // bus is active
     {
-        if (inst->recover_bus_off)
+        if (inst->recover_state == Rec_Recover)
         {
-            inst->recover_bus_off = false;
             control_send_debug_mesg(channel, "<< Successfully recovered from Bus Off");
 
             // Clear errors that are still stored in the error handler, but that are outdated now.
             error_clear(channel);
         }
+        inst->recover_state = Rec_Off;
     }
 }
 
@@ -542,8 +572,8 @@ void can_timer_100ms()
         {
             // Use 64 bit multiplication to avoid 32 bit overflow for intervals > 4 seconds at high bus load.
             uint64_t multiply_64 = (uint64_t)inst->bit_count_total * inst->nom_bit_len_ns;
-            
-            // This function is called every 100 ms = 100 * 1000 µs --> divide by 100000            
+
+            // This function is called every 100 ms = 100 * 1000 µs --> divide by 100000
             uint32_t rate_us_ppm = (uint32_t)(multiply_64 / 100000);
             uint32_t busload_ppm = rate_us_ppm * STUFFING_FACTOR / inst->busload_interval;
 

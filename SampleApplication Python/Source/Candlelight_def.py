@@ -13,6 +13,7 @@ from enum import IntEnum, IntFlag
 # Command sent from the host application in a SETUP request
 # transferred as 8 bit
 class eUsbRequest(IntEnum):
+    # ---------- GS commands added by Geschwister Schneider -----------
     GS_ReqSetHostFormat     = 0   # uint32_t: define little/big endian data transfer (only little is supported)
     GS_ReqSetBitTiming      = 1   # kBitTiming: set CAN classic/nominal bit timing (baudrate + samplepoint)
     GS_ReqSetDeviceMode     = 2   # kDeviceMode: start / stop CAN device and set device flags
@@ -39,6 +40,9 @@ class eUsbRequest(IntEnum):
     ELM_ReqGetPinStatus     = 25  # Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
     ELM_ReqReadFlash        = 26  # Read  user data from a segment in flash memory
     ELM_ReqWriteFlash       = 27  # Write user data to   a segment in flash memory
+    
+    # ----------- MKB commands added by Marc Kleine Budde -----------
+    MKB_ReqRecoverBusOff    = 32  # Recover from Bus Off state manually by SETUP command   
 
 # ==============================================================================
 
@@ -49,6 +53,8 @@ class eUsbRequest(IntEnum):
 # Prefix MKB_xxx = flags added by Marc Kleine Budde to legacy firmware
 # transferred as 32 bit
 class eDeviceFlags(IntFlag):
+    
+    # --------------- GS Flags added by Geschwister Schneider --------------------
     GS_DevFlagNone                  = 0
 
     # silent mode (do not send ACK)
@@ -107,6 +113,8 @@ class eDeviceFlags(IntFlag):
     # This was inefficient, because the host had to poll for errors producing useless USB traffic.
     # This firmware sends error reports as soon as a CAN error appears. Polling the error state is not required.
     GS_DevFlagGetErrorState         = 0x02000 # bit 13
+    
+    # --------------- ELM Flags added by ElmüSoft --------------------
 
     # Switch to the new extended ElmüSoft CANable 2.5 protocol (use kHostFrameElmue instead of kHostFrameLegacy)
     # ATTENTION: This flag enables the ElmüSoft protocol for ALL channels and it stays enabled until all channels have been closed!
@@ -123,12 +131,24 @@ class eDeviceFlags(IntFlag):
     # IN:  If there are multiple CAN Rx packets waiting in the FIFO buffer -> optimize USB transfer by sendig them together in a blob.
     # OUT: The host can always send multiple CAN Tx frames with kBlob and MSG_TxBlob even without setting this flag.
     ELM_DevFlagSendUsbBlobs         = 0x08000 # bit 15
+    
+    # --------------- MKB Flags added by Marc Kleine Budde --------------------
 
     # Legacy hardware filters supported. Not implemented here.
-    # ELM_DevFlagProtocolElmue includes support for HW filters since the very first version.
+    # ELM_DevFlagProtocolElmue includes support for host filters since the very first version.
     # No additional flag is required to indicate this feature.
     # Marc Kleine Budde uses a completely incompatible struct to transmit the filter settings.
     # MKB_DevFlagFilter             = 0x10000 # bit 16
+    
+    # Manually set / get the TDC value (Transceiver Delay Compensation).
+    # The firmware automatically calculates the perfect secondary samplepoint for each baudrate in can_open()
+    # It makes no sense to manually set any other value manually --> not implemented.
+    # MKB_DevFlagTDC                = 0x20000 # bit 17
+
+    # If this flag is set, automatic recovery from Bus Off state is disabled.
+    # To recover from Bus Off the host can send manually the command MKB_ReqRecoverBusOff.
+    MKB_DevFlagManualRecover        = 0x40000 # bit 18
+    
 
 # ==============================================================================
 
@@ -314,17 +334,17 @@ class kErrorState(ctypes.Structure):
 
 # transferred as 32 bit
 class eErrFlagsCanID(IntFlag):
-    Tx_Timeout           = 0x0001   # TX timeout
+    Tx_Timeout           = 0x0001   # Tx timeout
     Arbitration_lost     = 0x0002   # lost arbitration
     # ---------- useless ------------
-    Controller_problem   = 0x0004   # bus status has changed     in data[1]   (useless flag, information already in byte 1)
-    Protocol_violation   = 0x0008   # protocol violations stored in data[2+3] (useless flag, information already in bytes 2,3)
-    Transceiver_error    = 0x0010   # transceiver status  stored in data[4]   (useless flag, information already in byte 4)
+    Controller_problem   = 0x0004   # bus status has changed     in data[1]   (stupid useless flag, information already in byte 1)
+    Protocol_violation   = 0x0008   # protocol violations stored in data[2+3] (stupid useless flag, information already in bytes 2,3)
+    Transceiver_error    = 0x0010   # transceiver status  stored in data[4]   (stupid useless flag, information already in byte 4)   
     # -------------------------------
-    No_ACK_received      = 0x0020   # received no ACK on transmission
+    No_ACK_received      = 0x0020   # no ACK received on transmission
     Bus_is_off           = 0x0040   # bus off
-    Bus_error            = 0x0080   # bus error
-    Controller_restarted = 0x0100   # controller restarted
+    Bus_error            = 0x0080   # bus error, not used in legacy firmware
+    Controller_restarted = 0x0100   # controller restarted, recovery from Bus Off
     CRC_Error            = 0x0200   # added by ElmüSoft
 
 # ---------------

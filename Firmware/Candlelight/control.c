@@ -65,7 +65,8 @@ void control_init()
                                    GS_DevFlagBitTimingFD    |
                                    GS_DevFlagGetErrorState  |
                                    ELM_DevFlagProtocolElmue |
-                                   ELM_DevFlagSendUsbBlobs;
+                                   ELM_DevFlagSendUsbBlobs  |
+                                   MKB_DevFlagManualRecover;
     if (SET_TermPins[0] > 0)
         GS_CapabilityClassic.feature |= GS_DevFlagTermination;
 
@@ -131,7 +132,7 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
 
     // To enable the new ElmüSoft commands the host must send as the first command:
     // GS_ReqSetDeviceMode with GS_ModeReset and ELM_DevFlagProtocolElmue.
-    if (req->bRequest >= ELM_ReqFIRST && !GLB_ProtoElmue)
+    if (req->bRequest >= ELM_ReqFIRST && req->bRequest <= ELM_ReqLAST && !GLB_ProtoElmue)
     {
         ELM_LastError = FBK_InvalidCommand;
         return false; // stall endpoint 0
@@ -228,6 +229,10 @@ bool control_setup_request(USBD_SetupReqTypedef *req)
                     return false; // stall endpoint 0
                 }
                 min_len = req->wLength;
+                break;
+            case MKB_ReqRecoverBusOff:
+                can_schedule_busoff_recovery(channel, false);
+                min_len = 0;
                 break;
             default:
                 ELM_LastError = FBK_InvalidCommand;
@@ -426,6 +431,8 @@ void control_setup_OUT_data()
             // ------------------------- 2.) Set Flags -------------------------------------
 
             // GLB_ProtoElmue must be a global variable for all channels.
+            // It is impossible to use the ElmüSoft protocol on one channel and legacy protocol on another channel
+            // because the bytes received as USB IN data from the host must be interpreted totally different.
             // See comment for variable GLB_ProtoElmue in buffer.c
             if (!can_is_any_open())
                 GLB_ProtoElmue = false;
@@ -435,8 +442,9 @@ void control_setup_OUT_data()
             // ----------------
 
             GLB_UserFlags[channel] = USR_CandleDefault; // reset channel flags to their default
-            if (dev_Mode->flags & GS_DevFlagOneShot)   GLB_UserFlags[channel] &= ~USR_Retransmit;
-            if (dev_Mode->flags & GS_DevFlagTimestamp) GLB_UserFlags[channel] |=  USR_Timestamp;
+            if (dev_Mode->flags &  GS_DevFlagOneShot)       GLB_UserFlags[channel] &= ~USR_Retransmit;
+            if (dev_Mode->flags & MKB_DevFlagManualRecover) GLB_UserFlags[channel] &= ~USR_AutoRecover;
+            if (dev_Mode->flags &  GS_DevFlagTimestamp)     GLB_UserFlags[channel] |=  USR_Timestamp;
 
             if (GLB_ProtoElmue)
             {
@@ -560,7 +568,7 @@ void control_report_errors(uint8_t channel, uint32_t tick_now)
 {
     if (!error_is_report_due(channel, tick_now))
         return;
-    
+
     buf_store_error(channel);
 }
 
@@ -593,7 +601,7 @@ void control_send_debug_mesg(uint8_t channel, const char* message)
         message = "*** Dbg msg too long"; // 20 chars
         len = 20;
     }
-    
+
     kHostFrameUnion k_HostFrame; // size = 80 byte
     kStringElmue* packet    = &k_HostFrame.String;
     packet->header.size     = sizeof(kStringElmue) + len;

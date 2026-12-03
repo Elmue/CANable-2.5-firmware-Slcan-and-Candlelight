@@ -51,7 +51,7 @@ else:                       from OsLibrary_Linux   import OsLibrary, NO_ERROR, e
 # Adapt this to the latest available CANable 2.5 firmware version.
 # It shows an error to upload the latest firmware to the adapter.
 # The version number is BCD encoded (0x251218 = 18.dec.2025)
-MIN_FIRMWARE = 0x261119
+MIN_FIRMWARE = 0x261203
 
 # must be equal to CAN_QUEUE_SIZE in buffer.h in the firmware
 CAN_QUEUE_SIZE = 64
@@ -738,6 +738,17 @@ class Candlelight:
         s32_Read  = self._CtrlTransfer(eDirection.In, eUsbRequest.ELM_ReqReadFlash, u8_Segment, 
                                        u8_Buffer, len(u8_Buffer))
         return bytearray(u8_Buffer[:s32_Read])
+        
+    # Recover from Bus Off manually.
+    # This is only required if flag MKB_DevFlagManualRecover has been set when opening the adapter,
+    # otherwise the firmware automatically recovers from Bus Off after 100 ms.
+    # If Bus Off is already recovering or if bus is active this command has no effect.
+    def RecoverBusOff(self) -> None:
+        if not self.mb_InitDone or self.mu8_Interface == FIRMW_UPDATE_INTERFACE:
+            raise RuntimeError("The adapter must be opened for the Candlelight interface.")
+        
+        u8_Dummy = (ctypes.c_ubyte * 1)()        
+        self._CtrlTransfer(eDirection.Out, eUsbRequest.MKB_ReqRecoverBusOff, self.mu8_Channel, u8_Dummy, 0)
 
     # --------------------------------------------------------------------
 
@@ -939,6 +950,7 @@ class Candlelight:
         # Error cause
         if e_ID    & eErrFlagsCanID.No_ACK_received:              s_Mesg += "No ACK received, "
         if e_ID    & eErrFlagsCanID.CRC_Error:                    s_Mesg += "CRC Error, "
+        if e_ID    & eErrFlagsCanID.Controller_restarted:         s_Mesg += "Controller restarted, "
         if e_Byte2 & eErrFlagsByte2.Bit_stuffing_error:           s_Mesg += "Bit Stuffing Error, "
         if e_Byte2 & eErrFlagsByte2.Frame_format_error:           s_Mesg += "Frame Format Error, " # e.g. CAN FD frame received in classic mode
         if e_Byte2 & eErrFlagsByte2.Unable_to_send_dominant_bit:  s_Mesg += "Dominant Bit Error, "

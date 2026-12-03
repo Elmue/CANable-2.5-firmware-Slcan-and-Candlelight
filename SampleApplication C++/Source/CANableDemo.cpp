@@ -268,9 +268,10 @@ void CandlelightDemo()
     // -----------------------------------------
 
     uint32_t u32_DevFlags = GS_DevFlagNone;
-    // u32_DevFlags |= GS_DevFlagOneShot;    // turn off automatic re-transmission
-    // u32_DevFlags |= GS_DevFlagListenOnly; // silent mode
-    // u32_DevFlags |= GS_DevFlagLoopback;   // loopback mode
+    // u32_DevFlags |= GS_DevFlagOneShot;        // turn off automatic re-transmission
+    // u32_DevFlags |= GS_DevFlagListenOnly;     // silent mode
+    // u32_DevFlags |= GS_DevFlagLoopback;       // loopback mode
+    // u32_DevFlags |= MKB_DevFlagManualRecover; // turn off automatic Bus Off recovery and use Candlelight::RecoverBusOff()
 
     // If you turn off GS_DevFlagTimestamp, operating system timestamps will be used.
     // Firmware timestamps produce more USB traffic and are not available for sent packets.
@@ -316,8 +317,9 @@ void CandlelightDemo()
         else if (ge_RunDemo != DEMO_Receive)
             SendSlowTxPackets(&s64_LastStamp);
 
-        // exit if the user hits ENTER
-        if (OsLibrary::CheckConsoleEnterPressed())
+        // exit if the user hits ENTER (VK_RETURN)
+        int s32_Key = OsLibrary::GetKeyboardInput();
+        if (s32_Key == 10 || s32_Key == 13)
             break;
     }
 }

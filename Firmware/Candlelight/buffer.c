@@ -522,8 +522,8 @@ void buf_store_error(uint8_t channel)
             if (state->rx_err_count > 0) frame_data[1] |= ER1_Rx_Errors_at_warning_level;
             break;
         default:
-            if (state->back_to_active) // the bus has returned from a previous Warning, Passive or Off state to Active
-                frame_data[1] |= ER1_Bus_is_back_active;
+            if (state->back_to_active) frame_data[1] |= ER1_Bus_is_back_active;    // Active again after Warning, Passive or Off state
+            if (state->ctrl_restarted) can_id        |= ERID_Controller_restarted; // controller restarted (recovered from Bus Off)
             break;
     }
 
@@ -531,9 +531,6 @@ void buf_store_error(uint8_t channel)
     {
         case FDCAN_PROTOCOL_ERROR_ACK:
             can_id |= ERID_No_ACK_received;
-            break;
-        case FDCAN_PROTOCOL_ERROR_CRC:
-            can_id |= ERID_CRC_Error;
             break;
         case FDCAN_PROTOCOL_ERROR_STUFF:
             frame_data[2] |= ER2_Bit_stuffing_error;
@@ -549,29 +546,18 @@ void buf_store_error(uint8_t channel)
             break;
     }
 
-    if (!GLB_ProtoElmue) // legacy mode
-    {
-        // The host uses the new protocol    --> all the app_flags are sent in byte 5
-        // The host uses the legacy protocol --> clone the flags to ID and Byte 1
-        // APP_CanRxFail and APP_CanTxFail cannot be sent as there is no legacy error flag available.
-        if (state->app_flags & APP_CanTxTimeout)  can_id        |= ERID_Tx_Timeout;
-        if (state->app_flags & APP_UsbInOverflow) frame_data[1] |= ER1_Rx_Buffer_Overflow;
-        if (state->app_flags & APP_CanTxOverflow) frame_data[1] |= ER1_Tx_Buffer_Overflow;
-
-        // These flags are useless, the information is already in the bytes 1 and 2,
-        // but for compatibility with legacy software they are also set.
-        if (frame_data[1] > 0) can_id |= ERID_Controller_problem;
-        if (frame_data[2] > 0) can_id |= ERID_Protocol_violation;
-    }
-
-    // Byte 5 was unused in legacy firmware. The new firmware transmits more error details here.
-    // The legacy firmware only supported ER1_Rx/Tx_Buffer_Overflow. The app_flags give more details.
-    frame_data[5] = state->app_flags;
 	frame_data[6] = state->tx_err_count;
 	frame_data[7] = state->rx_err_count;
 
     if (GLB_ProtoElmue) // new ElmüSoft protocol
     {
+        if (state->last_proto_err == FDCAN_PROTOCOL_ERROR_CRC)
+            can_id |= ERID_CRC_Error; // same flag 0x200 has different meaning in ElmüSoft / legacy mode
+
+        // Byte 5 is unused in legacy firmware. The new firmware transmits more error details here.
+        // The legacy firmware only supported ER1_Rx/Tx_Buffer_Overflow. The app_flags give more details.
+        frame_data[5] = state->app_flags;
+        
         frame_elmue->header.size     = sizeof(kErrorElmue);
         frame_elmue->header.msg_type = MSG_Error;
         frame_elmue->err_id          = can_id; // the flag CAN_ID_Error is not needed as we have MSG_Error
@@ -581,12 +567,29 @@ void buf_store_error(uint8_t channel)
             frame_elmue->header.size -= 4;
     }
     else // legacy Geschwister Schneider protocol
-    {
+    {   
+        // The host uses the new protocol    --> all the app_flags are sent in byte 5
+        // The host uses the legacy protocol --> clone the flags to ID and Byte 1
+        // APP_CanRxFail and APP_CanTxFail cannot be sent as there is no legacy error flag defined for these errors.
+        if (state->app_flags & APP_CanTxTimeout)  can_id        |= ERID_Tx_Timeout;
+        if (state->app_flags & APP_UsbInOverflow) frame_data[1] |= ER1_Rx_Buffer_Overflow;
+        if (state->app_flags & APP_CanTxOverflow) frame_data[1] |= ER1_Tx_Buffer_Overflow;
+
+        // These flags are totally useless as the information is already in the bytes 1 and 2,
+        // but for compatibility with the unintelligent legacy protocol they are also set.
+        if (frame_data[1] > 0) can_id |= ERID_Controller_problem;
+        if (frame_data[2] > 0) can_id |= ERID_Protocol_violation;
+
+        // This flag is totally useless as the information is already in the bytes 6 and 7,
+        // but for compatibility with the unintelligent legacy protocol it is also set.    
+        if (frame_data[6] || frame_data[7])
+            can_id |= ERID_TxRx_error_counter; // same flag 0x200 has different meaning in ElmüSoft / legacy mode
+    
         frame_gs->channel = channel;
         frame_gs->echo_id = ECHO_RxData;
         frame_gs->can_id  = can_id | CAN_ID_Error;
         frame_gs->can_dlc = 8;
-        frame_gs->pack_classic.timestamp_us = u32_Timestamp;
+        frame_gs->pack_classic.timestamp_us = u32_Timestamp;        
     }
 
     buf_class* usb_buf = buf_get_inst_for_usb(channel);

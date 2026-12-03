@@ -235,9 +235,10 @@ def CandlelightDemo() -> None:
         s_Action = "Error starting CAN bus."
 
         e_DevFlags = eDeviceFlags.GS_DevFlagNone
-        # e_DevFlags |= eDeviceFlags.GS_DevFlagOneShot     # turn off automatic re-transmission
-        # e_DevFlags |= eDeviceFlags.GS_DevFlagListenOnly  # silent mode
-        # e_DevFlags |= eDeviceFlags.GS_DevFlagLoopback    # loopback mode
+        # e_DevFlags |= eDeviceFlags.GS_DevFlagOneShot        # turn off automatic re-transmission
+        # e_DevFlags |= eDeviceFlags.GS_DevFlagListenOnly     # silent mode
+        # e_DevFlags |= eDeviceFlags.GS_DevFlagLoopback       # loopback mode
+        # e_DevFlags |= eDeviceFlags.MKB_DevFlagManualRecover # turn off automatic Bus Off recovery and use gi_Candle.RecoverBusOff()
 
         # If you turn off GS_DevFlagTimestamp, operating system timestamps will be used.
         # Firmware timestamps produce more USB traffic and are not available for sent packets.

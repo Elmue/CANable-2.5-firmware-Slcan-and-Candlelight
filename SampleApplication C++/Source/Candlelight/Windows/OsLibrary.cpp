@@ -729,23 +729,24 @@ void OsLibrary::ClearConsole()
 
 // ===================================== Console IN =====================================
 
-// Check if the user has pressed the ENTER key in the console (non-blocking function)
-bool OsLibrary::CheckConsoleEnterPressed()
+// returns the ASCII code of the key pressed, or -1 if no key was pressed
+int OsLibrary::GetKeyboardInput()
 {
     INPUT_RECORD k_Buffer;
     uint32_t     u32_Events;
     if (!PeekConsoleInput(gh_ConsoleIn, &k_Buffer, 1, &u32_Events))
-        return false;
+        return -1;
     
     if (u32_Events == 0)
-        return false;
+        return -1;
     
     // The event must be removed from the input buffer, otherwise it is reported eternally.
     ReadConsoleInput(gh_ConsoleIn, &k_Buffer, 1, &u32_Events);  
 
-    return (k_Buffer.EventType == KEY_EVENT  && 
-            k_Buffer.Event.KeyEvent.bKeyDown &&
-            k_Buffer.Event.KeyEvent.wVirtualKeyCode == VK_RETURN);
+    if (k_Buffer.EventType != KEY_EVENT || !k_Buffer.Event.KeyEvent.bKeyDown)
+        return -1;
+            
+    return k_Buffer.Event.KeyEvent.wVirtualKeyCode;
 }
 
 // Wait until the user hits a key, returns the ASCII code (blocking function)

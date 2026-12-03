@@ -60,9 +60,13 @@ bool error_is_report_due(uint8_t channel, uint32_t tick_now)
     if (status.ErrorPassive) inst->cur_state.bus_status = BUS_StatusPassive; // MCU register FDCAN_PSR, flag EP (> 128 errors)
     if (status.BusOff)       inst->cur_state.bus_status = BUS_StatusOff;     // MCU register FDCAN_PSR, flag BO (> 248 errors)
 
-    // the bus has returned from a previous Warning, Passive or Off state to Active
-    if (inst->cur_state.bus_status == BUS_StatusActive && inst->last_state.bus_status != BUS_StatusActive)
-        inst->cur_state.back_to_active = true;
+    if (inst->cur_state.bus_status == BUS_StatusActive)
+    {
+        // the processor has returned from a previous Warning, Passive or Off state to Active
+        if (inst->last_state.bus_status != BUS_StatusActive) inst->cur_state.back_to_active = true;
+        // the firmware has recovered from Bus Off
+        if (inst->last_state.bus_status == BUS_StatusOff)    inst->cur_state.ctrl_restarted = true;
+    }
 
     inst->cur_state.tx_err_count = (uint8_t)counters.TxErrorCnt; // MCU register FDCAN_ECR, counter TEC
     inst->cur_state.rx_err_count = (uint8_t)counters.RxErrorCnt; // MCU register FDCAN_ECR, counter REC
@@ -93,8 +97,8 @@ bool error_is_report_due(uint8_t channel, uint32_t tick_now)
     }
 
     // utils_mem_is_empty(&cur_state) if not a single error is reported
-    if (utils_mem_is_empty(&inst->cur_state, sizeof(kCanErrorState)) && !inst->cur_state.back_to_active) 
-        return false; // no errors present
+    if (utils_mem_is_empty(&inst->cur_state, sizeof(kCanErrorState))) 
+        return false; // no errors present, no bool flags set --> nothing to report
 
     // If the error state changed right now to Bus Off, report this immediately.
     // This error must be reported before debug message "Start recovery from Bus Off"

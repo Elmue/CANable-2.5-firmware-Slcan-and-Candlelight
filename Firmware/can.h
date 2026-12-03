@@ -17,6 +17,13 @@
 // Bridge filters are not handled in the processor --> no limitation 
 #define MAX_BRIDGE_FILTERS  20
 
+typedef enum
+{
+    Rec_Off,       // no bus recovery 
+    Rec_Schedule,  // wait for delay interval to elapse
+    Rec_Recover,   // recovery is in progress
+} eRecover;
+
 // Structure for CAN/FD bitrate configuration
 typedef struct 
 {
@@ -51,10 +58,12 @@ typedef struct
     can_bitrate_cfg             bitrate_data;
 
     bool is_open;
-    bool recover_bus_off;
     bool termination_on; 
     bool bitrate_printed_once;
     bool delay_printed_once;
+    
+    eRecover recover_state;       // Bus Off recovery state
+    uint32_t recover_due_time;    // the tick time when to start the recovery
 
     uint32_t std_filter_count;    // standard host filters
     uint32_t ext_filter_count;    // extended host filters
@@ -105,7 +114,7 @@ eFeedback  can_is_tx_allowed(uint8_t channel);
 eFeedback  can_add_host_filter(uint8_t channel, bool extended, uint32_t filter, uint32_t mask);
 eFeedback  can_clear_host_filters(uint8_t channel);
 eFeedback  can_set_bridge_filter(uint8_t src_channel, uint8_t dest_channel, uint8_t filter_index, bool enable, bool extended, bool block, uint32_t filter, uint32_t mask);
-void       can_recover_bus_off(uint8_t channel);
+void       can_schedule_busoff_recovery(uint8_t channel, bool delay);
 
 can_bitrate_cfg*     can_getBitrate(uint8_t channel, bool get_data);
 FDCAN_HandleTypeDef* can_get_handle(uint8_t channel);

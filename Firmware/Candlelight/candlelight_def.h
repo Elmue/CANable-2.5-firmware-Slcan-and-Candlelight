@@ -15,7 +15,7 @@
 // Command sent from the host application in a SETUP request
 typedef enum // transferred as 8 bit 
 {
-    // ---------- GS commands from Geschwister Schneider -----------
+    // ---------- GS commands added by Geschwister Schneider -----------
     GS_ReqSetHostFormat  = 0,  // uint32_t: define little/big endian data transfer (only little is supported)
     GS_ReqSetBitTiming,        // kBitTiming: set CAN classic/nominal bit timing (baudrate + samplepoint)
     GS_ReqSetDeviceMode,       // kDeviceMode: start / stop CAN device and set device flags
@@ -33,8 +33,8 @@ typedef enum // transferred as 8 bit
     GS_ReqGetErrorState,       // kErrorState: the host can poll for bus errors (deprecated)
 
     // ----------- ELM commands added by ElmüSoft -----------
-    ELM_ReqFIRST        = 20,  // First request that requires ElmüSoft protocol to be enabled
-    ELM_ReqGetBoardInfo = 20,  // kBoardInfo: get name about target board and processor
+    ELM_ReqFIRST         = 20, // First request that requires ElmüSoft protocol to be enabled
+    ELM_ReqGetBoardInfo  = 20, // kBoardInfo: get name about target board and processor
     ELM_ReqSetFilter,          // kFilter: set up to 8 acceptance mask filters
     ELM_ReqGetLastError,       // uint8_t: get the eFeedback error of the last SETUP request. This works also in legacy mode!
     ELM_ReqSetBusLoadReport,   // uint8_t: enable busload report in percent to be sent in a user defined interval
@@ -42,6 +42,11 @@ typedef enum // transferred as 8 bit
     ELM_ReqGetPinStatus,       // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
     ELM_ReqReadFlash,          // Read  user data from a segment in flash memory
     ELM_ReqWriteFlash,         // Write user data to   a segment in flash memory
+    // Commands 28, 29, 30, 31 reserved
+    ELM_ReqLAST          = 31, // Stupidly Marc Kleine Budde reserved only 4 ELM commands to be added in the future!
+    
+    // ----------- MKB commands added by Marc Kleine Budde -----------
+    MKB_ReqRecoverBusOff = 32, // Recover from Bus Off state manually by SETUP command
 } eUsbRequest;
 
 // These flags are used to enable/disable a mode with GS_ReqSetDeviceMode 
@@ -51,6 +56,8 @@ typedef enum // transferred as 8 bit
 // Prefix MKB_xxx = flags added by Marc Kleine Budde to legacy firmware
 typedef enum // transferred as 32 bit 
 {
+    // --------------- GS Flags added by Geschwister Schneider --------------------
+    
     GS_DevFlagNone                    = 0,
     
     // silent mode (do not send ACK)    
@@ -109,6 +116,8 @@ typedef enum // transferred as 32 bit
     // This was inefficient, because the host had to poll for errors producing useless USB traffic.
     // This firmware sends error reports as soon as a CAN error appears. Polling the error state is not required.
     GS_DevFlagGetErrorState           = 0x02000, // bit 13
+    
+    // --------------- ELM Flags added by ElmüSoft --------------------
 
     // Switch to the new extended ElmüSoft CANable 2.5 protocol (use kHostFrameElmue instead of kHostFrameLegacy)  
     // ATTENTION: This flag enables the ElmüSoft protocol for ALL channels and it stays enabled until all channels have been closed!
@@ -125,12 +134,23 @@ typedef enum // transferred as 32 bit
     // IN:  If there are multiple CAN Rx packets waiting in the FIFO buffer -> optimize USB transfer by sendig them together in a blob.
     // OUT: The host can always send multiple CAN Tx frames with kBlob and MSG_TxBlob even without setting this flag.
     ELM_DevFlagSendUsbBlobs           = 0x08000, // bit 15
+    
+    // --------------- MKB Flags added by Marc Kleine Budde --------------------
        
     // Legacy hardware filters supported. Not implemented here.
-    // ELM_DevFlagProtocolElmue includes support for HW filters since the very first version.
+    // ELM_DevFlagProtocolElmue includes support for host filters since the very first version.
     // No additional flag is required to indicate this feature.
     // Marc Kleine Budde uses a completely incompatible struct to transmit the filter settings.
 //  MKB_DevFlagFilter                 = 0x10000, // bit 16
+    
+    // Manually set / get the TDC value (Transceiver Delay Compensation).
+    // This firmware automatically calculates the perfect secondary samplepoint for each baudrate in can_open()
+    // It makes no sense to manually set any other value manually --> not implemented.
+//  MKB_DevFlagTDC                    = 0x20000, // bit 17
+
+    // If this flag is set, automatic recovery from Bus Off state is disabled.
+    // To recover from Bus Off the host can send manually the command MKB_ReqRecoverBusOff.
+    MKB_DevFlagManualRecover          = 0x40000, // bit 18
 } eDeviceFlags;
 
 // ==============================================================================
@@ -257,18 +277,21 @@ typedef struct
 
 typedef enum // transferred as 32 bit 
 {
-    ERID_Tx_Timeout           = 0x0001,   // TX timeout
+    ERID_Tx_Timeout           = 0x0001,   // Tx timeout
     ERID_Arbitration_lost     = 0x0002,   // lost arbitration
-    // ---------- useless ------------
-    ERID_Controller_problem   = 0x0004,   // bus status has changed     in data[1]   (useless flag, information already in byte 1)
-    ERID_Protocol_violation   = 0x0008,   // protocol violations stored in data[2+3] (useless flag, information already in bytes 2,3)
-    ERID_Transceiver_error    = 0x0010,   // transceiver status  stored in data[4]   (useless flag, information already in byte 4)   
+
+    // ---- useless legacy flags -----
+    ERID_Controller_problem   = 0x0004,   // bus status has changed     in data[1]   (stupid useless flag, information already in byte 1)
+    ERID_Protocol_violation   = 0x0008,   // protocol violations stored in data[2+3] (stupid useless flag, information already in bytes 2,3)
+    ERID_Transceiver_error    = 0x0010,   // transceiver status  stored in data[4]   (stupid useless flag, information already in byte 4)   
+    ERID_TxRx_error_counter   = 0x0200,   // Tx / Rx error counter      in data[6+7] (stupid useless flag, information already in bytes 6,7)       
+
     // -------------------------------
-    ERID_No_ACK_received      = 0x0020,   // received no ACK on transmission
+    ERID_No_ACK_received      = 0x0020,   // no ACK received on transmission
     ERID_Bus_is_off           = 0x0040,   // bus off 
-    ERID_Bus_error            = 0x0080,   // bus error
-    ERID_Controller_restarted = 0x0100,   // controller restarted
-    ERID_CRC_Error            = 0x0200,   // added by ElmüSoft
+    ERID_Bus_error            = 0x0080,   // bus error, not used in legacy firmware
+    ERID_Controller_restarted = 0x0100,   // controller restarted, recovery from Bus Off
+    ERID_CRC_Error            = 0x0200,   // used only in ElmüSoft mode (same value as ERID_TxRx_error_counter)
 } eErrFlagsCanID;
 
 // Bus Status

@@ -50,7 +50,7 @@ public:
     static void    SwitchTerminalToNonCanonical();
     static void    RestoreTerminal();
     static void    PrintConsole(uint16_t u16_Color, string s_Format, ...);
-    static bool    CheckConsoleEnterPressed();
+    static int     GetKeyboardInput();
     static int     WaitConsoleChar();
     static void    ClearConsole();
     static void    Sleep(uint32_t u32_Interval);
