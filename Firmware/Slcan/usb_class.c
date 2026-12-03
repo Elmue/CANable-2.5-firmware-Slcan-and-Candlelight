@@ -54,12 +54,17 @@
 // For each double buffered endpoint 8 bytes are reserved in the BTABLE for only one direction: IN or OUT. Both is not possible!
 // See "STM32G4 Series - Chapter USB.pdf" --> page 6 in subfolder Documentation
 // See USB_ActivateEndpoint() --> PCD_SET_EP_TX_ADDRESS() and PCD_SET_EP_DBUF_ADDR()
+// OUT is double buffered: the host can send the next packet while the firmware copies the previous one.
+// With single buffering the endpoint NAKs after each packet, which limits OUT to approx 400 kB/s.
+// IN stays single buffered: HAL_PCD_EP_DB_Transmit() frees the PMA buffer after the DataIn callback, which may
+// already have started the next transfer. Under load this stopped the IN endpoint forever.
 // -----------------------------------
 // Endpoint 0 IN + OUT single = 8 byte 
-// Endpoint 1 IN + OUT single = 8 byte
-// Endpoint 2 IN + --- single = 8 byte (4 byte unused)
-// Total:                      24 byte
-#define BTABLE_SIZE      24
+// Endpoint 1 IN + --- single = 8 byte (4 byte unused)
+// Endpoint 2 -- + OUT double = 8 byte
+// Endpoint 3 IN + --- single = 8 byte (4 byte unused)
+// Total:                      32 byte
+#define BTABLE_SIZE      32
 
 // ----- Globals
 extern PCD_HandleTypeDef            PCD_Handle;
@@ -433,9 +438,9 @@ USBD_StatusTypeDef USBD_ConfigureEndpoints()
     
     if (!USBD_LL_ConfigurePMA(0x00,        false, &addr, USB_MAX_EP0_SIZE)            || // EP 0 OUT, 64 byte, bulk
         !USBD_LL_ConfigurePMA(0x80,        false, &addr, USB_MAX_EP0_SIZE)            || // EP 0 IN,  64 byte, bulk
-        !USBD_LL_ConfigurePMA(CDC_OUT_EP,  false, &addr, CDC_DATA_FS_OUT_PACKET_SIZE) || // EP 1 OUT, 64 byte, bulk
+        !USBD_LL_ConfigurePMA(CDC_OUT_EP,  true,  &addr, CDC_DATA_FS_OUT_PACKET_SIZE) || // EP 2 OUT, 2 x 64 byte, bulk, double buffered
         !USBD_LL_ConfigurePMA(CDC_IN_EP,   false, &addr, CDC_DATA_FS_IN_PACKET_SIZE)  || // EP 1 IN,  64 byte, bulk
-        !USBD_LL_ConfigurePMA(CDC_NOTI_EP, false, &addr, CDC_NOTI_PACKET_SIZE))          // EP 2 IN,   8 byte, interrupt, 16 ms
+        !USBD_LL_ConfigurePMA(CDC_NOTI_EP, false, &addr, CDC_NOTI_PACKET_SIZE))          // EP 3 IN,   8 byte, interrupt, 16 ms
         return USBD_FAIL; // PMA buffer overflow
         
     return USBD_OK;
@@ -499,8 +504,8 @@ static uint8_t USBD_CDC_Init(uint8_t cfgidx)
     else // USBD_SPEED_FULL
     */
     {
-      // Prepare Out endpoint to receive next packet 
-      USBD_LL_PrepareReceive(CDC_OUT_EP, CDC_Handle.RxBuffer, CDC_DATA_FS_OUT_PACKET_SIZE);
+      // Prepare Out endpoint to receive the next transfer (multiple packets)
+      USBD_LL_PrepareReceive(CDC_OUT_EP, CDC_Handle.RxBuffer, CDC_RX_XFER_SIZE);
     }
     
     return 0;
@@ -748,12 +753,31 @@ uint8_t USBD_CDC_ReceivePacket()
     else // USBD_SPEED_FULL
     */
     {
-      // Prepare Out endpoint to receive next packet
-      USBD_LL_PrepareReceive(CDC_OUT_EP, CDC_Handle.RxBuffer, CDC_DATA_FS_OUT_PACKET_SIZE);
+      // Prepare Out endpoint to receive the next transfer (multiple packets)
+      USBD_LL_PrepareReceive(CDC_OUT_EP, CDC_Handle.RxBuffer, CDC_RX_XFER_SIZE);
     }
     return USBD_OK;
   }
   return USBD_FAIL;
+}
+
+// Count of bytes received so far in the current OUT transfer.
+// The data can be processed before the transfer is complete. Call with interrupts disabled.
+uint32_t USBD_CDC_GetRxCount()
+{
+    return PCD_Handle.OUT_ep[CDC_OUT_EP & 0xFU].xfer_count;
+}
+
+// Stop receiving after an OUT transfer has completed, until USBD_CDC_ReceivePacket() is called again.
+// The HAL sets NAK on a double buffered endpoint only if the transfer ended with a full packet.
+// After a short packet the endpoint stays VALID and a following full packet would restart the transfer
+// in the HAL and be written behind the end of the buffer.
+// xfer_len = 0 makes the HAL complete (and NAK) after a packet that is already in the second PMA buffer.
+// Called from the OUT callback.
+void USBD_CDC_PauseRx()
+{
+    PCD_Handle.OUT_ep[CDC_OUT_EP & 0xFU].xfer_len = 0;
+    PCD_SET_EP_RX_STATUS(PCD_Handle.Instance, CDC_OUT_EP & 0xFU, USB_EP_RX_NAK);
 }
 
 // Called from lowlevel.c
