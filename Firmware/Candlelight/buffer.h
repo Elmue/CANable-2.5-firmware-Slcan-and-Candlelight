@@ -81,6 +81,7 @@ typedef struct
 void buf_init();
 void buf_process(uint8_t channel, uint32_t tick_now);
 void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host);
+void buf_drop_tx_packets(uint8_t channel);
 void buf_store_error(uint8_t channel);
 void buf_store_can_frame_blob(uint8_t channel, uint8_t* can_frame);
 bool buf_store_tx_packet   (uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data);

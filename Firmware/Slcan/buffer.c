@@ -39,6 +39,12 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
     txbuf->full = false;
 }
 
+// Called on Tx timeout: discard all packets that are waiting to be sent to CAN bus.
+void buf_drop_tx_packets(uint8_t channel)
+{
+    buf_clear_fifos(channel, true, false);
+}
+
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
