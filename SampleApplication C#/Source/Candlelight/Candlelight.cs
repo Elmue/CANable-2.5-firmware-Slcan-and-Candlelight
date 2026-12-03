@@ -167,7 +167,7 @@ public class Candlelight : IDisposable
         // data[5] = eAppFlags
         // data[6] = Tx Error counter
         // data[7] = Rx Error counter
-        Tx_Timeout           = 0x0001,   // Tx timeout (treated separately)
+        Tx_Timeout           = 0x0001,   // Tx timeout
         Arbitration_lost     = 0x0002,   // lost arbitration
         // -------- useless ---------
         Controller_problem   = 0x0004,   // bus status has changed     in data[1]   (stupid useless flag, information already in byte 1)
@@ -175,7 +175,7 @@ public class Candlelight : IDisposable
         Transceiver_error    = 0x0010,   // transceiver status  stored in data[4]   (stupid useless flag, information already in byte 4)   
         // ---------------------------
         No_ACK_received      = 0x0020,   // no ACK received on transmission
-        Bus_Off              = 0x0040,   // bus off  (treated separately)
+        Bus_Off              = 0x0040,   // bus off
         Bus_Error            = 0x0080,   // bus error, not used in legacy firmware
         Controller_restarted = 0x0100,   // controller restarted, recovery from Bus Off
         CRC_Error            = 0x0200,   // CRC error (added by ElmüSoft)
@@ -1879,12 +1879,13 @@ public class Candlelight : IDisposable
         if ((e_App & eErrorAppFlags.USB_IN_overflow) > 0) s_Mesg += "USB IN Overflow, ";
 
         // Error cause
-        if ((e_ID    & eErrFlagsCanID.No_ACK_received)     > 0) s_Mesg += "No ACK received, ";
-        if ((e_ID    & eErrFlagsCanID.CRC_Error)           > 0) s_Mesg += "CRC Error, ";
-        if ((e_Byte2 & eErrFlagsByte2.Bit_stuffing_error)  > 0) s_Mesg += "Bit Stuffing Error, ";
-        if ((e_Byte2 & eErrFlagsByte2.Frame_format_error)  > 0) s_Mesg += "Frame Format Error, "; // e.g. CAN FD frame received in classic mode
-        if ((e_Byte2 & eErrFlagsByte2.Dominant_bit_error)  > 0) s_Mesg += "Dominant Bit Error, ";
-        if ((e_Byte2 & eErrFlagsByte2.Recessive_bit_error) > 0) s_Mesg += "Recessive Bit Error, ";
+        if ((e_ID    & eErrFlagsCanID.No_ACK_received)      > 0) s_Mesg += "No ACK received, ";
+        if ((e_ID    & eErrFlagsCanID.CRC_Error)            > 0) s_Mesg += "CRC Error, ";
+        if ((e_ID    & eErrFlagsCanID.Controller_restarted) > 0) s_Mesg += "Controller restarted, ";
+        if ((e_Byte2 & eErrFlagsByte2.Bit_stuffing_error)   > 0) s_Mesg += "Bit Stuffing Error, ";
+        if ((e_Byte2 & eErrFlagsByte2.Frame_format_error)   > 0) s_Mesg += "Frame Format Error, "; // e.g. CAN FD frame received in classic mode
+        if ((e_Byte2 & eErrFlagsByte2.Dominant_bit_error)   > 0) s_Mesg += "Dominant Bit Error, ";
+        if ((e_Byte2 & eErrFlagsByte2.Recessive_bit_error)  > 0) s_Mesg += "Recessive Bit Error, ";
 
         if (i_Error.mu8_ErrData[6] > 0) 
             s_Mesg += String.Format("Tx Errors: {0}, ", i_Error.mu8_ErrData[6]);
