@@ -12,8 +12,9 @@
 #define SLCAN_MTU (1 + 138 + 8 + 1 + 1 + 16) 
 
 // CDC receive buffering
-#define BUF_CDC_RX_NUM_BUFS    8
-#define BUF_CDC_RX_BUF_SIZE    CDC_DATA_FS_MAX_PACKET_SIZE // = 64 Size of RX buffer item
+#define BUF_CDC_RX_NUM_BUFS    4
+// One transfer + space for one more packet that may arrive after the transfer completed, before the endpoint NAKs
+#define BUF_CDC_RX_BUF_SIZE    (CDC_RX_XFER_SIZE + CDC_DATA_FS_MAX_PACKET_SIZE)
 
 // CDC transmit buffering (packets + debug messages)
 #define BUF_CDC_TX_NUM_BUFS    3
@@ -30,8 +31,10 @@ typedef struct
 {
 	char     data  [BUF_CDC_RX_NUM_BUFS][BUF_CDC_RX_BUF_SIZE];
 	uint32_t msglen[BUF_CDC_RX_NUM_BUFS];
-	uint32_t head;
-	uint32_t tail;
+	uint32_t head;   // buffer that is being received (if armed), written in the interrupt
+	uint32_t tail;   // buffer that is being parsed, written in the main loop
+	uint32_t pos;    // parse position in the tail buffer
+	bool     armed;  // the OUT endpoint is receiving into data[head]. If false the endpoint NAKs (flow control).
 } cdc_rx_buf;
 
 // Transmit buffering: triple buffers
@@ -60,6 +63,8 @@ void      buf_init();
 void      buf_process(uint8_t channel, uint32_t tick_now);
 void      buf_enqueue_cdc(uint8_t channel, char* buf, uint16_t len);
 void      buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host);
+void      buf_cdc_rx_arm();
+void      buf_drop_tx_packets(uint8_t channel);
 void      buf_store_tx_echo  (uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event);
 eFeedback buf_store_tx_packet(uint8_t channel, FDCAN_TxHeaderTypeDef*    tx_header, uint8_t* tx_data);
 void      buf_store_rx_packet(uint8_t channel, FDCAN_RxHeaderTypeDef*    rx_header, uint8_t* rx_data);

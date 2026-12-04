@@ -19,7 +19,7 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 cdc_tx_buf   buf_cdc_tx = {0};
 cdc_rx_buf   buf_cdc_rx = {0};
 can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
-char         slcan_str[SLCAN_MTU];
+char         slcan_str[SLCAN_MTU + 1]; // + terminating zero
 uint8_t      slcan_str_index = 0;
 
 // ----- Private Methods
@@ -39,39 +39,68 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
     txbuf->full = false;
 }
 
+// Called on Tx timeout: discard all packets that are waiting to be sent to CAN bus.
+void buf_drop_tx_packets(uint8_t channel)
+{
+    buf_clear_fifos(channel, true, false);
+}
+
+// Receive the next USB OUT transfer into data[head] if a free buffer exists.
+// Otherwise the endpoint NAKs and the host waits until buf_process() has freed a buffer.
+// Before, data was overwritten when the host sent faster than the firmware could process it.
+// Called from the USB interrupt or with interrupts disabled.
+void buf_cdc_rx_arm()
+{
+    if (buf_cdc_rx.armed || (buf_cdc_rx.head + 1) % BUF_CDC_RX_NUM_BUFS == buf_cdc_rx.tail)
+        return;
+
+    buf_cdc_rx.armed = true;
+    USBD_CDC_SetRxBuffer((uint8_t *)buf_cdc_rx.data[buf_cdc_rx.head]);
+    USBD_CDC_ReceivePacket();
+}
+
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
-    // disable interrupts because buf_cdc_rx.head is modified in the interrupt callback CDC_Receive_FS()
+    // ------ Process data received from the host
+    // The buffer that is currently being received is parsed already before the transfer completes,
+    // because the host does not terminate a transfer that is a multiple of 64 bytes (Linux cdc_acm sends no ZLP).
+    // Max 64 characters per call, so the main loop stays fast enough to refill the CAN Tx FIFO in time.
     system_disable_irq();
-    uint32_t tmp_head = buf_cdc_rx.head;
+    uint32_t rx_tail   = buf_cdc_rx.tail;
+    bool     committed = rx_tail != buf_cdc_rx.head;
+    uint32_t rx_avail  = committed ? buf_cdc_rx.msglen[rx_tail] : (buf_cdc_rx.armed ? USBD_CDC_GetRxCount() : 0);
     system_enable_irq();
-    
-    if (buf_cdc_rx.tail != tmp_head)
-    {
-        // Fill up slcan_str until a carriage return is found, then parse the command
-        for (uint32_t i = 0; i < buf_cdc_rx.msglen[buf_cdc_rx.tail]; i++)
-	    {
-            if (buf_cdc_rx.data[buf_cdc_rx.tail][i] == '\r')
-            {
-                control_parse_command(slcan_str, slcan_str_index);
-                slcan_str_index = 0;
-            }
-            else
-            {
-                // Check for overflow of buffer
-                if (slcan_str_index >= SLCAN_MTU)
-                {
-                    error_assert(channel, APP_UsbInOverflow, false);
-                    slcan_str_index = 0;
-                }
-                slcan_str[slcan_str_index++] = buf_cdc_rx.data[buf_cdc_rx.tail][i];
-            }
-        }
 
-        // Move on to next buffer
+    uint32_t rx_end = MIN(rx_avail, buf_cdc_rx.pos + 64);
+    for (; buf_cdc_rx.pos < rx_end; buf_cdc_rx.pos++)
+    {
+        char chr = buf_cdc_rx.data[rx_tail][buf_cdc_rx.pos];
+        if (chr == '\r')
+        {
+            control_parse_command(slcan_str, slcan_str_index);
+            slcan_str_index = 0;
+        }
+        else if (slcan_str_index < SLCAN_MTU)
+        {
+            slcan_str[slcan_str_index++] = chr;
+        }
+        else if (slcan_str_index == SLCAN_MTU)
+        {
+            // Line too long: ignore the rest of it until '\r'. control_parse_command() rejects it as a whole.
+            // Before, the rest was parsed as a new command, which may be a valid one.
+            error_assert(channel, APP_UsbInOverflow, false);
+            slcan_str_index ++;
+        }
+    }
+
+    // Move on to next buffer and receive again if the endpoint was stopped because all buffers were full.
+    if (committed && buf_cdc_rx.pos >= rx_avail)
+    {
         system_disable_irq();
-        buf_cdc_rx.tail = (buf_cdc_rx.tail + 1) % BUF_CDC_RX_NUM_BUFS;
+        buf_cdc_rx.tail = (rx_tail + 1) % BUF_CDC_RX_NUM_BUFS;
+        buf_cdc_rx.pos  = 0;
+        buf_cdc_rx_arm();
         system_enable_irq();
     }
 

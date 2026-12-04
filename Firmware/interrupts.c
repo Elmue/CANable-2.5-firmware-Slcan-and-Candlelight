@@ -93,16 +93,33 @@ void USB_UCPD1_2_IRQHandler()
 // ---------------------------------------------------------------------
 
 // Handle FDCAN interrupts for STM32G4xx
+// They read the hardware Rx FIFOs and the Tx Event FIFO into ring buffers (see can_irq_handler())
+// ATTENTION: The channel number is not always the FDCAN number (e.g. BigTreeTech uses FDCAN2 for channel 0)
 void FDCAN1_IT0_IRQHandler(void)
 {
-    // This calls HAL_FDCAN_TimestampWraparoundCallback()
-    HAL_FDCAN_IRQHandler(can_get_handle(0));
+    can_irq_handler(FDCAN1);
 }
 
-// Handle FDCAN interrupts for STM32G0xx
+#if defined(STM32G4xx) && defined(FDCAN2)
+void FDCAN2_IT0_IRQHandler(void)
+{
+    can_irq_handler(FDCAN2);
+}
+#endif
+
+#if defined(STM32G4xx) && defined(FDCAN3)
+void FDCAN3_IT0_IRQHandler(void)
+{
+    can_irq_handler(FDCAN3);
+}
+#endif
+
+// Handle FDCAN interrupts for STM32G0xx (one interrupt shared by TIM16, FDCAN1 and FDCAN2)
 void TIM16_FDCAN_IT0_IRQHandler(void)
 {
-    // This calls HAL_FDCAN_TimestampWraparoundCallback()
-    HAL_FDCAN_IRQHandler(can_get_handle(0));
+    can_irq_handler(FDCAN1);
+#if defined(FDCAN2)
+    can_irq_handler(FDCAN2);
+#endif
 }
 
