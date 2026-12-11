@@ -169,6 +169,7 @@ public class Utils
     #endregion
 
     private static Stopwatch mi_Timestamp = new Stopwatch();
+    private static Stopwatch mi_TickWatch = Stopwatch.StartNew();
 
     // ------------------------------------------------
 
@@ -182,6 +183,14 @@ public class Utils
         // The performance counter runs inside the CPU and the frequency is identical over all CPU cores and never changes.
         // The performance counter frequency depends on the CPU and the operating system, mostly above 3 MHz
         return mi_Timestamp.ElapsedTicks * 1000000 / Stopwatch.Frequency;
+    }
+
+    /// <summary>
+    /// 64 bit tick counter with millisecond resolution
+    /// </summary>
+    public static Int64 GetTickMilli()
+    {
+        return mi_TickWatch.ElapsedMilliseconds;
     }
 
     // ------------------------------------------------

@@ -60,7 +60,7 @@
         <div>— &nbsp; <a href="#WebUpdater"           class="MenuLink" onClick="ShowMenu(false)">Official Firmware</a></div>
         <div>— &nbsp; <a href="#Slcan_Protocol"       class="MenuLink" onClick="ShowMenu(false)">Slcan Protocol</a></div>
         <div>— &nbsp; <a href="#Candlelight_Protocol" class="MenuLink" onClick="ShowMenu(false)">Candlelight Protocol</a></div>
-        <div>— &nbsp; <a href="#Speed_Comparison"     class="MenuLink" onClick="ShowMenu(false)">USB Data Transfer Speed</a></div>
+        <div>— &nbsp; <a href="#Speed_Comparison"     class="MenuLink" onClick="ShowMenu(false)">Speed Comparison</a></div>
         <div>— &nbsp; <a href="#Legacy_Installation"  class="MenuLink" onClick="ShowMenu(false)">Legacy Candlelight Installation</a></div>
         <div>— &nbsp; <a href="#Ms_OS_Descriptor"     class="MenuLink" onClick="ShowMenu(false)">Microsoft OS Descriptor</a></div>
         <div>— &nbsp; <a href="#Zadig"                class="MenuLink" onClick="ShowMenu(false)">Zadig</a></div>
@@ -184,7 +184,7 @@
     <tr>
         <td>USB Transfer Speed</td>
         <td>Candlelight uses the slow and misdesigned Geschwister Schneider protocol that sends always <b>80 bytes</b> over USB for any CAN FD packet no matter how many data bytes it has.</td>
-        <td>The ElmüSoft Candlelight protocol adds only a <b>2 byte header</b> to transfer a CAN packet as fast as possible over USB. Additionally multiple CAN packets are sent without USB overhead in one <b>USB blob</b>. ElmüSoft Candlelight is <span class="Error"> 3 times faster</span> than gs_usb. <nobr>See <a href="#Speed_Comparison">Speed Comparison</a></nobr></td>
+        <td>The ElmüSoft Candlelight protocol adds only a <b>2 byte header</b> to transfer a CAN packet as fast as possible over USB. Additionally multiple CAN packets are sent without USB overhead in one <b>USB blob</b>. ElmüSoft Candlelight is <span class="Error"> 4 times faster</span> than gs_usb. <nobr>See <a href="#Speed_Comparison">Speed Comparison</a></nobr></td>
     </tr>
     <tr>
         <td>Hardware CAN Filter</td>
@@ -221,6 +221,11 @@
         <td>CAN Bridge</td>
         <td>Not available</td>
         <td>Adapters with multiple CAN channels can act as a CAN bridge that automatically forwards packets to another CAN channel configurable with 20 filters. <nobr>See <a href="#Bridge">CAN Bridge</a></nobr></td>
+    </tr>
+    <tr>
+        <td>Read / Write GPIO pins</td>
+        <td>Not available</td>
+        <td>The firmware can configure GPIO pins as push/pull output or input with or without pull up/down resistor and write and read the status (High/Low) of a pin.</td>
     </tr>
     <tr>
         <td>Read / Write Flash Memory</td>
@@ -515,7 +520,7 @@
 <div>However, my firmware is still 100% backward compatible with the legacy protocol.</div>
 
 <a name="Speed_Comparison"></a>
-<h3>USB Data Transfer Speed</h3>
+<h3>Transfer Speed Comparison</h3>
 <div class="DarkRed"><b>1.) Protocol Overhead:</b></div>
 <p>
 <div>The following table compares the efficiency of different firmware versions receiving a CAN FD packet.</div>
@@ -558,11 +563,41 @@
 <p>
 <div>The larger the payload, the better becomes the USB troughput.</div>
 <div>The ElmüSoft protocol improves USB speed by sending as much as possible frames in one <b>BLOB</b> (Binary Large Object).</div>
-<div>The new Candlelight protocol can pack up to 250 frames with up to 2048 byte into one USB blob.</div>
-<div>Blobs are only sent at very high CAN speeds if there are multiple frames waiting in the USB FIFO.</div>
+<div>The new Candlelight protocol can pack up to 250 frames with up to 2048 bytes into one USB blob.</div>
+<div>The firmware sends Rx Blobs only at very high CAN speeds if there are multiple frames waiting in the USB FIFO.</div>
 <p>
-<div>Speed Tests show that the ElmüSoft Candlelight protocol transfers <span class="Error">3 times more CAN traffic</span> than legacy Candlelight.</div>
-<div>You can use the <a href="#Busload_Demo">Busload Demo</a> in C++, C# or Python that generates 100% busload and maximum USB traffic.</div>
+<div class="DarkRed"><b>3.) Tests on Hardware:</b></div>
+<p>
+<div>Speed Tests show that the ElmüSoft protocol can transfer <span class="Error">significantly more CAN traffic</span> than legacy <code>gs_usb</code>.</div>
+<div><b>Slcan</b> is much slower because of the inefficient transfer of ASCII strings over USB.</div>
+<div>The <b>Candlelight</b> <a href="#Busload_Demo">Busload Demo</a> in C++, C# or Python contains a demo that generates 100% busload.</div>
+<p>
+<div>The following table was generated with the macro <b>CAN Bomber</b> in the HUD ECU Hacker <a href="#HUD_ECU_Hacker">CAN Raw Terminal</a>.</div>
+<div>This macro sends data as fast as possible to the adapter over WinUSB. It allows to test all types of CAN adapters.</div>
+<div>In case of the ElmüSoft Candlelight protocol it sends BLOB's with 25 CAN packets at once over USB.</div>
+<div>A busload below 100% means that USB transfer is slower than CAN transfer: USB transfer is the speed limit.</div>
+<p>
+<div class="TableContainer">
+    <table class="DataTable">
+    <tr><th>Payload</th><th>Baudrate</th><th>Firmware</th><th>Busload</th></tr>
+    <tr><td rowspan="3">64 data bytes</td><td rowspan="3">500k<br>(Classic)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>
+    <tr><td>Candlelight Legacy gs_usb</td><td align="right">100%</td></tr>
+    <tr><td>Slcan ElmüSoft</td><td align="right">63%</td></tr>
+    <tr><td rowspan="3">64 data bytes</td><td rowspan="3">500k / 2M<br>(CAN FD)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>    
+    <tr><td>Candlelight Legacy gs_usb</td><td align="right">32%</td></tr>    
+    <tr><td>Slcan ElmüSoft</td><td align="right">18%</td></tr>
+    <tr><td rowspan="3">8 data bytes</td><td rowspan="3">500k<br>(Classic)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>
+    <tr><td>Candlelight Legacy gs_usb</td><td align="right">23%</td></tr>
+    <tr><td>Slcan ElmüSoft</td><td align="right">12%</td></tr>
+    <tr><td rowspan="3">8 data bytes</td><td rowspan="3">500k / 2M<br>(CAN FD)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">96%</td></tr>    
+    <tr><td>Candlelight Legacy gs_usb</td><td align="right">11%</td></tr>    
+    <tr><td>Slcan ElmüSoft</td><td align="right">5%</td></tr>
+    </table>
+</div>
+<p>
+<div>With <code>cangen</code> you may get more speed because it communicates directly with the kernel and has no Graphical User Interface.</div>
+<div>But <code>cangen</code> is <b>ultra primitive</b>, it does not even display errors from the firmware, while HUD ECU Hacker is a complex application with GUI.</div>
+<div>The purpose of the above table is to <b>compare</b> the protocols, not to measure the maximum speed that the firmware allows.</div>
 
 <a name="Legacy_Installation"></a>
 <h3>Legacy Candlelight Installation not working</h3>
@@ -1387,10 +1422,9 @@
 <h3>Bus Off Recovery</h3>
 <div>Bus Off is the most severe hardware error that can happen, for example when the wrong baudrate is configured.</div>
 <div>When the processor detects data corruption it turns off the tranceiver to avoid disturbing traffic of other controllers.</div>
-<div>Normally you must close the adapter and open it again with the corrected settings.</div>
-<div>But for the purpose of <b>testing</b> the firmware <b>automatically</b> recovers from Bus Off after a delay of 100 ms.</div>
-<div>This delay is required to reduce the disturbance of bus traffic to a maximum of 10 attempts per second to transmit data.</div>
-<div>If you connect to a <b>real CAN bus</b> of a vehicle it is recommended to <b>turn off</b> automatic Bus Off Recovery.</div>
+<div>Normally you would have to close the adapter and open it again with the corrected settings.</div>
+<div>But the firmware <b>automatically</b> recovers from Bus Off after a delay of 100 ms.</div>
+<div>The automatic Bus Off recovery can be turned off and you may manually send a command to recover from Bus Off.</div>
 
 <a name="Transmit_Timeout"></a>
 <h3>Transmit Timeout</h3>
@@ -1700,6 +1734,12 @@
     <tr><th>Special Commands</th><th>Condition</th><th>Version</th><th>Meaning</th><th>Comment</th></tr>
     <tr><td>"*Boot0:Off\r"</td><td>Closed</td><td>100</td><td>Disable pin BOOT0 of STM32<b>G4</b>xx processors</td><td>See <a href="#Hardware">Hardware Misdesign</a></td></tr>
     <tr><td>"*Boot0:?\r"</td><td>Open/Closed</td><td>100</td><td>Request status of pin BOOT0</td><td>returns "+1\r" if enabled or "+0\r" if disabled</td></tr>
+    <tr><td>"*PinC11:1\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PC11: Output, Push/Pull, Set High<br><span class="Error">Output pins are not shortcut resistant!</span></td><td rowspan='5'>You can configure the mode and status of digital pins.<br>If a pin is in use for a LED, CAN bus,... you get an error.<br>If a pin does not exist in a package you get no error.<br>USB, Reset, Oscillator pins cannot be modified.<br>A pin must be configured before you can read the status.</td></tr>
+    <tr><td>"*PinB6:0\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PB6: Output, Push/Pull, Set Low<br><span class="Error">Output pins are not shortcut resistant!</span></td></tr>
+    <tr><td>"*PinE2:D\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PE2: Input, pull Down resistor</td></tr>
+    <tr><td>"*PinA9:U\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PA9: Input, pull Up resistor</td></tr>
+    <tr><td>"*PinD14:N\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PD14: Input, No resistor</td></tr>
+    <tr><td>"*PinB8:?\r"</td><td>Open/Closed</td><td>107</td><td>Read pin PB8 status</td><td>returns "+1\r" if pin is High or "+0\r" if pin is Low</td></tr>
     <tr><td>"*DFU\r"</td><td>Open/Closed</td><td>100</td><td>Enable pin BOOT0 and enter DFU mode</td><td>If feedback = <code>FBK_ResetRequired</code>: Reconnect USB cable!</td></tr>
     <tr><td>"*Flash:XX=Data\r"</td><td>Open/Closed</td><td>102</td><td>Writes data to <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00=48656C6C6F\r" writes "Hello" to segment 0</td></tr>
     <tr><td>"*Flash:XX?\r"</td><td>Open/Closed</td><td>102</td><td>Reads data from <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00?\r" returns "+48656C6C6F\r"</td></tr>
@@ -2187,6 +2227,7 @@
 <li><div><b>01.Oct.2026</b>: Improved buffer in firmware. New <a href="#Busload_Demo">Busload Demo</a> generates 100% busload in C++, C# and Python.</div>
 <li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to rako233).</div>
 <li><div><b>03.Dec.2026</b>: Automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
+<li><div><b>10.Dec.2026</b>: Writing and reading status of digital pins. Improved buffering. Improved error handling.</div>
 <li><div class="Grey">Any future versions will be listed here.</div>
 </ul>
 
@@ -2202,6 +2243,7 @@
 <div>Slcan 104 (since 25.May.2026) adds <a href="#Bridge">bridge filters</a>.</div>
 <div>Slcan 105 (since 06.Jun.2026) legacy Slcan feedback added: CR / BEL character.</div>
 <div>Slcan 106 (since 03.Dec.2026) automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
+<div>Slcan 107 (since 10.Dec.2026) Writing and reading status of digital pins.</div>
 
 <div>&nbsp;</div>
 <div>&nbsp;</div>

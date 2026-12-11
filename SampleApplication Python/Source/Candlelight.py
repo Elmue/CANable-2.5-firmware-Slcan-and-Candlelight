@@ -51,7 +51,7 @@ else:                       from OsLibrary_Linux   import OsLibrary, NO_ERROR, e
 # Adapt this to the latest available CANable 2.5 firmware version.
 # It shows an error to upload the latest firmware to the adapter.
 # The version number is BCD encoded (0x251218 = 18.dec.2025)
-MIN_FIRMWARE = 0x261203
+MIN_FIRMWARE = 0x261210
 
 # must be equal to CAN_QUEUE_SIZE in buffer.h in the firmware
 CAN_QUEUE_SIZE = 64
@@ -136,6 +136,8 @@ class Candlelight:
 
         self.mu8_TxEchoMarker    = 0  # counter 1...255 for Tx packets
         self.mu8_RxEchoMarker    = 0  # counter 1...255 from received echo packets
+        self.ms64_LastTxTick     = 0  # Timestamp of last transmit
+        self.ms64_RxEchoTick     = 0  # Timestamp of last echo marker received        
         self.ms64_McuRollOver    = 0
         self.ms64_LastMcuStamp   = 0
         self.ms64_TimestampStart = 0
@@ -394,10 +396,11 @@ class Candlelight:
     # ======================================= Send ========================================
     
     # Calculates the count of free FIFO slots in the firmware Tx FIFO.
-    # First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots()
-    # and only if enough free slots are availabe call SendPacketBlob() to avoid running into a Tx buffer overflow.
-    # ATTENTION: Use this function with care. It works as long as the other side acknowledges all packets.
-    # In case of a Bus Passive state it may always return available slots = 0.
+    # First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots() and only
+    # if enough free slots are availabe call SendPacket() / SendPacketBlob() to avoid running into a Tx buffer overflow.
+    # If you do not follow these rules, this function will not work correctly!
+    # In case of a Bus Passive or Bus Off state no echo markers will be received.
+    # This case is detected here and a timeout error is thrown and all markers are reset.
     def CalculateTxFifoFreeSlots(self) -> int:
         if not self.mb_InitDone or not self.mb_Started or not self.mb_EnableTxEcho:
             raise RuntimeError("The device must be open and started and Tx echo must be enabled.")
@@ -411,6 +414,20 @@ class Candlelight:
             s32_UsedSlots = self.mu8_TxEchoMarker + 255 - self.mu8_RxEchoMarker
         else:
             s32_UsedSlots = self.mu8_TxEchoMarker - self.mu8_RxEchoMarker
+            
+        # Detect a timeout (an echo did not arrive within 2 seconds)
+        if s32_UsedSlots > 0 and self.ms64_LastTxTick > 0:
+            
+            # ms64_RxEchoTick is zero if the adapter is completely blocked, no echo received at all -> use the last Tx tick.
+            s64_LastTick = self.ms64_RxEchoTick if self.ms64_RxEchoTick > 0 else self.ms64_LastTxTick
+
+            if Utils.GetTickMilli() - s64_LastTick > 2000:
+                self.ms64_RxEchoTick  = 0
+                self.ms64_LastTxTick  = 0
+                self.mu8_RxEchoMarker = 0
+                self.mu8_TxEchoMarker = 0
+                self.mk_EchoPackets   = [kCanPacket() for _ in range(256)]
+                raise RuntimeError("Timeout: No echo received for sent CAN packets.")
 
         return CAN_QUEUE_SIZE - s32_UsedSlots
     
@@ -445,21 +462,19 @@ class Candlelight:
         u8_Transmit = (ctypes.c_ubyte * MAX_BLOB_SIZE)()
         ctypes.memmove(u8_Transmit, ctypes.addressof(k_Blob), ctypes.sizeof(kBlob))
 
-        u8_LastMarker = self.mu8_TxEchoMarker
-        try:
-            s32_Offset = ctypes.sizeof(kBlob)
-            for k_Packet in k_Packets:
-                s32_Offset = self._TxPacketToTxBytes(k_Packet, u8_Transmit, s32_Offset) # throws
+        u8_NextMarker = self.mu8_TxEchoMarker # incremented with each packet
+        s32_Offset    = ctypes.sizeof(kBlob)  # incremented with each packet
+        for k_Packet in k_Packets:
+            s32_Offset, u8_NextMarker = self._TxPacketToTxBytes(k_Packet, u8_Transmit, s32_Offset, u8_NextMarker) # throws
 
-            # Get timestamp immediately before sending the packet
-            s64_Timestamp = Utils.GetOsTimestamp()
-            self.mi_OsLibrary.WritePipeOut(u8_Transmit, s32_Offset)
-            return s64_Timestamp
-            
-        except Exception as Ex:
-            # If the packets have not been sent --> restore the Tx marker
-            self.mu8_TxEchoMarker = u8_LastMarker
-            raise Ex
+        # Get timestamp immediately before sending the packet
+        s64_Timestamp = Utils.GetOsTimestamp()
+        self.mi_OsLibrary.WritePipeOut(u8_Transmit, s32_Offset)
+        
+        # Set AFTER WritePipeOut() (only if no exception)
+        self.mu8_TxEchoMarker = u8_NextMarker
+        self.ms64_LastTxTick  = Utils.GetTickMilli()
+        return s64_Timestamp
 
     # CAN FD packets (b_FDF) can only be sent if a data baudrate has been set before.
     # Remote frames (b_RTR = True): s32_DataLen = 0 --> DLC = 0 will be sent, or s32_DataLen = 1 and u8_Data[0] contains the DLC to send.
@@ -469,26 +484,23 @@ class Candlelight:
         if not self.mb_InitDone or not self.mb_Started:
             raise RuntimeError("The device must be open and started.")
        
-        u8_LastMarker = self.mu8_TxEchoMarker
-        try:
-            # WritePipe() does not work with a bytearray!
-            u8_Transmit = (ctypes.c_ubyte * 256)()           
-            s32_Offset = 0            
-            s32_Offset = self._TxPacketToTxBytes(k_Packet, u8_Transmit, s32_Offset)
+        # WritePipe() does not work with a bytearray!
+        u8_Transmit = (ctypes.c_ubyte * 256)()           
+        s32_Offset = 0            
+        s32_Offset, u8_NextMarker = self._TxPacketToTxBytes(k_Packet, u8_Transmit, s32_Offset, self.mu8_TxEchoMarker)
 
-            # Get timestamp immediately before sending the packet
-            s64_Timestamp = Utils.GetOsTimestamp()
-            self.mi_OsLibrary.WritePipeOut(u8_Transmit, s32_Offset)
-            return s64_Timestamp
-            
-        except Exception as Ex:
-            # If the packets have not been sent --> restore the Tx marker
-            self.mu8_TxEchoMarker = u8_LastMarker
-            raise Ex
+        # Get timestamp immediately before sending the packet
+        s64_Timestamp = Utils.GetOsTimestamp()
+        self.mi_OsLibrary.WritePipeOut(u8_Transmit, s32_Offset)
+        
+        # Set AFTER WritePipeOut() (only if no exception)
+        self.mu8_TxEchoMarker = u8_NextMarker
+        self.ms64_LastTxTick  = Utils.GetTickMilli()           
+        return s64_Timestamp
 
     # If the packet has insufficient bytes to match one of the CAN FD DLC values, it will be padded with PAD_BYTE.
-    # returns modified s32_Offset
-    def _TxPacketToTxBytes(self, k_Packet: kCanPacket, u8_Transmit: Any, s32_Offset: int) -> int:
+    # returns modified s32_Offset and modified marker
+    def _TxPacketToTxBytes(self, k_Packet: kCanPacket, u8_Transmit: Any, s32_Offset: int, u8_Marker: int) -> Tuple[int, int]:
         # Pad missing bytes with zero's
         PAD_BYTE = b"\x00"
 
@@ -555,12 +567,12 @@ class Candlelight:
         # 255 markers are far more than enough because the processor has a Tx FIFO for 3 CAN packets and the firmware can store
         # additionally 64 waiting frames in the queue. When a Tx buffer overflow is reported any further SendPacket() is blocked.
         if self.mb_EnableTxEcho:
-           self.mu8_TxEchoMarker = max(1, (self.mu8_TxEchoMarker + 1) & 0xFF) # If k_TxFrame.marker == 0 --> firmware does not send an echo
-           k_TxFrame.marker = self.mu8_TxEchoMarker;
+           u8_Marker = max(1, (u8_Marker + 1) & 0xFF) # If k_TxFrame.marker == 0 --> firmware does not send an echo
+           k_TxFrame.marker = u8_Marker;
 
         # IMPORTANT: The packet must be cloned. The caller may modify it. 
         # Avoid that mk_EchoPackets stores a reference to the orignal packet.
-        self.mk_EchoPackets[self.mu8_TxEchoMarker] = copy.deepcopy(k_Packet)
+        self.mk_EchoPackets[u8_Marker] = copy.deepcopy(k_Packet)
 
         p_Dest = ctypes.addressof(u8_Transmit) + s32_Offset
         ctypes.memmove(p_Dest, ctypes.addressof(k_TxFrame), ctypes.sizeof(k_TxFrame))
@@ -572,7 +584,7 @@ class Candlelight:
         ctypes.memmove(p_Dest, p_Src, len(k_Packet.mu8_Data))
         s32_Offset += len(k_Packet.mu8_Data)
 
-        return s32_Offset
+        return s32_Offset, u8_Marker
 
     # Receive any struct derived from kHeader (Rx packet, Tx echo packet, error frame, debug message, busload)
     # returns None if nothing was received during the timeout
@@ -628,6 +640,7 @@ class Candlelight:
         elif k_Header.msg_type == eMessageType.TxEcho:  
             k_Data.mk_TxEcho      = kTxEchoElmue .from_buffer(u8_ExtBytes)
             self.mu8_RxEchoMarker = k_Data.mk_TxEcho.marker
+            self.ms64_RxEchoTick  = Utils.GetTickMilli()
         return k_Data
 
     def RxFrameToCanPacket(self, k_RecvData: kRecvData) -> kCanPacket:
@@ -696,26 +709,41 @@ class Candlelight:
     # Enabling the pin needs not to be implemented here.
     # The pin is automatically enabled when entering DFU mode with EnterDfuMode()
     def DisableBootPin(self) -> None:
+        self.WritePin(ePinID.BOOT0, ePinOperation.Disable)
+
+    # Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
+    def IsBootPinEnabled(self) -> bool:
+        e_PinStatus = self.ReadPin(ePinID.BOOT0)
+        return (e_PinStatus.value & ePinStatus.Enabled) > 0
+        
+    # Here you can configure the mode and set the status of a digital GPIO pin.
+    # If a pin is in use for a LED, CAN bus,... you get error FBK_InvalidParameter.
+    # If a pin does not exist in a chip package you get no error and nothing happens.
+    # USB, Reset, Oscillator pins are not GPIO pins and cannot be modified.
+    # A pin must be configured before you can read the status.
+    # ATTENTION: Output pins are not shortcut resistant!
+    def WritePin(self, e_PinID: ePinID, e_Operation: ePinOperation) -> None:
         if not self.mb_InitDone or self.mu8_Interface == FIRMW_UPDATE_INTERFACE:
             raise RuntimeError("The adapter must be opened for the Candlelight interface.")
 
         k_PinStatus = kPinStatus()
-        k_PinStatus.Operation = ePinOperation.Disable
-        k_PinStatus.PinID     = ePinID.BOOT0
+        k_PinStatus.PinID     = e_PinID
+        k_PinStatus.Operation = e_Operation
         self._CtrlTransfer(eDirection.Out, eUsbRequest.ELM_ReqSetPinStatus, self.mu8_Channel, 
                            ctypes.byref(k_PinStatus), ctypes.sizeof(k_PinStatus))
-
-    # Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
-    def IsBootPinEnabled(self) -> bool:
+                           
+    # Here you can read the status (High / Low) of digital GPIO pin.
+    # The GPIO pin must be configured with WritePin() as Input or Output before you can read the status.
+    def ReadPin(self, e_PinID: ePinID) -> ePinStatus:
         if not self.mb_InitDone or self.mu8_Interface == FIRMW_UPDATE_INTERFACE:
             raise RuntimeError("The adapter must be opened for the Candlelight interface.")
 
         # The requested pin ID must be transmitted in SETUP.wValue because a USB IN request cannot otherwise transmit parameters to the firmware.
         u16_PinStatus = ctypes.c_uint16(0)
-        self._CtrlTransfer(eDirection.In, eUsbRequest.ELM_ReqGetPinStatus, ePinID.BOOT0, 
+        self._CtrlTransfer(eDirection.In, eUsbRequest.ELM_ReqGetPinStatus, e_PinID, 
                            ctypes.byref(u16_PinStatus), ctypes.sizeof(u16_PinStatus))
 
-        return (u16_PinStatus.value & ePinStatus.Enabled) > 0
+        return ePinStatus(u16_PinStatus.value)
 
     # Write user data to flash memory. The firmware also stores the length of the data and returns the same data in ReadFlash()
     # A segment of the STM32G431 has 2 kB. Segment 0 is the last segment in the flash memory.

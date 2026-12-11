@@ -82,7 +82,7 @@ public:
     // ------------------------------------
     string     FormatCanPacket(kCanPacket* pk_Packet);
     string     FormatTimestamp(kHeader* pk_Header, int64_t s64_OsTimestamp);
-    string     FormatCanErrors(kErrorElmue*   pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level);
+    string     FormatCanErrors(kErrorElmue* pk_Error, eErrorBusStatus* pe_BusStatus, eErrorLevel* pe_Level);
     string     FormatLastError(uint32_t u32_Error);
     // ------------------------------------
     uint32_t   Identify(bool b_Blink);
@@ -90,6 +90,8 @@ public:
     uint32_t   EnterDfuMode();
     uint32_t   DisableBootPin();
     uint32_t   IsBootPinEnabled(bool* pb_Enabled);
+    uint32_t   WritePin(ePinID e_PinID, ePinOperation e_Operation);
+    uint32_t   ReadPin(ePinID e_PinID, ePinStatus* pe_Status);
     uint32_t   ReadFlash (uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t u16_BufSize, uint32_t* pu32_DataRead);
     uint32_t   WriteFlash(uint8_t u8_Segment, uint8_t* u8_Buffer, uint16_t u16_DataLen);
     uint32_t   RecoverBusOff();
@@ -109,6 +111,8 @@ private:
     kDevInfo*                mpk_Info;
     uint8_t                  mu8_TxEchoMarker;    // counter 1...255 for Tx packets
     uint8_t                  mu8_RxEchoMarker;    // counter 1...255 from received echo packets
+    uint64_t                 mu64_LastTxTick;     // Timestamp of last transmit
+    uint64_t                 mu64_RxEchoTick;     // Timestamp of last echo marker received
     int64_t                  ms64_McuRollOver;    // offset for 32 bit firmware timestamp
     int64_t                  ms64_LastMcuStamp;   // the last MCU timestamp
     uint64_t                 mu64_TxOverflow;    

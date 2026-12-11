@@ -308,31 +308,60 @@ public class Candlelight : IDisposable
         BridgeBlock_29,   // set a bridge block mask filter for 29 bit CAN IDs to be blocked (not forwarded to kFilter.DestChannel)
     } 
 
-    enum ePinOperation : ushort
-    {
-        Reset = 0,    // Set pin to Low  (not implemented, option for the future)
-        Set,          // Set pin to High (not implemented, option for the future)
-        Tristate,     // Set pin into tri-state mode.
-        PullDown,     // Set pin into pull down mode.
-        PullUp,       // Set pin into pull up mode.
-        Disable,      // Disable pin (used for pin BOOT0 in the option bytes)
-        Enable,       // Enable  pin
-    } 
+    // --------------------------------
 
     // This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
-    // In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
-    // Currently only disabling pin BOOT0 is implemented.
-    enum ePinID : ushort
+    // In the future pins can be added here that the user can control.
+    public enum ePinID : ushort
     {
         BOOT0 = 1,    // the pin BOOT0 can be enabled / disabled in the Option Bytes
+
+        // -------- for developer boards ---------
+        // ATTENTION: 
+        // If you set a GPIO pin that is already used for CAN, LED or Terminator you get an error Invalid Parameter.
+        // If you set a GPIO pin that does not exist, you will get no error. The HAL from STM does not check for invalid pins.
+
+        // GPIO Port A  Port B          Port C          Port D          Port E          Port F          Port G
+        PA_0  = 0x10,   PB_0  = 0x20,   PC_0  = 0x30,   PD_0  = 0x40,   PE_0  = 0x50,   PF_0  = 0x60,   PG_0  = 0x70,
+        PA_1  = 0x11,   PB_1  = 0x21,   PC_1  = 0x31,   PD_1  = 0x41,   PE_1  = 0x51,   PF_1  = 0x61,   PG_1  = 0x71,
+        PA_2  = 0x12,   PB_2  = 0x22,   PC_2  = 0x32,   PD_2  = 0x42,   PE_2  = 0x52,   PF_2  = 0x62,   PG_2  = 0x72,
+        PA_3  = 0x13,   PB_3  = 0x23,   PC_3  = 0x33,   PD_3  = 0x43,   PE_3  = 0x53,   PF_3  = 0x63,   PG_3  = 0x73,
+        PA_4  = 0x14,   PB_4  = 0x24,   PC_4  = 0x34,   PD_4  = 0x44,   PE_4  = 0x54,   PF_4  = 0x64,   PG_4  = 0x74,
+        PA_5  = 0x15,   PB_5  = 0x25,   PC_5  = 0x35,   PD_5  = 0x45,   PE_5  = 0x55,   PF_5  = 0x65,   PG_5  = 0x75,
+        PA_6  = 0x16,   PB_6  = 0x26,   PC_6  = 0x36,   PD_6  = 0x46,   PE_6  = 0x56,   PF_6  = 0x66,   PG_6  = 0x76,
+        PA_7  = 0x17,   PB_7  = 0x27,   PC_7  = 0x37,   PD_7  = 0x47,   PE_7  = 0x57,   PF_7  = 0x67,   PG_7  = 0x77,
+        PA_8  = 0x18,   PB_8  = 0x28,   PC_8  = 0x38,   PD_8  = 0x48,   PE_8  = 0x58,   PF_8  = 0x68,   PG_8  = 0x78,
+        PA_9  = 0x19,   PB_9  = 0x29,   PC_9  = 0x39,   PD_9  = 0x49,   PE_9  = 0x59,   PF_9  = 0x69,   PG_9  = 0x79,
+        PA_10 = 0x1A,   PB_10 = 0x2A,   PC_10 = 0x3A,   PD_10 = 0x4A,   PE_10 = 0x5A,   PF_10 = 0x6A,   PG_10 = 0x7A,
+        PA_11 = 0x1B,   PB_11 = 0x2B,   PC_11 = 0x3B,   PD_11 = 0x4B,   PE_11 = 0x5B,   PF_11 = 0x6B,   PG_11 = 0x7B,
+        PA_12 = 0x1C,   PB_12 = 0x2C,   PC_12 = 0x3C,   PD_12 = 0x4C,   PE_12 = 0x5C,   PF_12 = 0x6C,   PG_12 = 0x7C,
+        PA_13 = 0x1D,   PB_13 = 0x2D,   PC_13 = 0x3D,   PD_13 = 0x4D,   PE_13 = 0x5D,   PF_13 = 0x6D,   PG_13 = 0x7D,
+        PA_14 = 0x1E,   PB_14 = 0x2E,   PC_14 = 0x3E,   PD_14 = 0x4E,   PE_14 = 0x5E,   PF_14 = 0x6E,   PG_14 = 0x7E,
+        PA_15 = 0x1F,   PB_15 = 0x2F,   PC_15 = 0x3F,   PD_15 = 0x4F,   PE_15 = 0x5F,   PF_15 = 0x6F,   PG_15 = 0x7F,
     }
 
-    [FlagsAttribute]
-    enum ePinStatus : ushort
+    public enum ePinOperation : ushort
     {
-        High     = 0x0001,  // the pin is currently High.    If this bit is not set it is Low.
-        Enabled  = 0x0002,  // the pin is currently Enabled. If this bit is not set it is Disabled.
+        // GPIO pins
+        OutLow = 0,   // Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant!
+        OutHigh,      // Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant!
+        InNoPull,     // Set pin to input with no resistor (Tristate)
+        InPullDown,   // Set pin to input with pull Down resistor.
+        InPullUp,     // Set pin to input with pull Up resistor.
+    
+        // BOOT0 pin (option  bytes)
+        Disable,      // Disable pin
+        Enable,       // Enable  pin 
+    } 
+
+    [FlagsAttribute]
+    public enum ePinStatus : ushort
+    {
+        High     = 0x0001,  // GPIO pins: The pin is currently High.    If this bit is not set it is Low.
+        Enabled  = 0x0002,  // BOOT0 pin: The pin is currently Enabled. If this bit is not set it is Disabled.
     }
+
+    // --------------------------------
 
     public enum eMessageType : byte
     {
@@ -877,7 +906,7 @@ public class Candlelight : IDisposable
     // Adapt this to the latest available CANable 2.5 firmware version.
     // It shows an error to upload the latest firmware to the adapter.
     // The version number is BCD encoded (0x251218 = 18.dec.2025)
-    const int MIN_FIRMWARE = 0x261203;
+    const int MIN_FIRMWARE = 0x261210;
 
     // must be equal to MAX_BLOB_SIZE in candlelight_def.h in firmware
     const int MAX_BLOB_SIZE = 2048;
@@ -897,6 +926,8 @@ public class Candlelight : IDisposable
     Stopwatch        mi_TxOverflow;     // firmware Tx buffer is full (64 + 3 packets sent)
     Byte             mu8_TxEchoMarker;  // counter 1...255 for Tx packets
     Byte             mu8_RxEchoMarker;  // counter 1...255 from received echo packets
+    Int64            ms64_LastTxTick;   // Timestamp of last transmit
+    Int64            ms64_RxEchoTick;   // Timestamp of last echo marker received
     CanPacket[]      mi_TxEcho;         // Tx packets 1...255
     bool             mb_EnableTxEcho;
     bool             mb_McuTimestamp;
@@ -969,6 +1000,8 @@ public class Candlelight : IDisposable
         mb_EnableTxEcho     = true;
         mu8_TxEchoMarker    = 0;
         mu8_RxEchoMarker    = 0;
+        ms64_LastTxTick     = 0;
+        ms64_RxEchoTick     = 0;
         ms64_LastMcuStamp   = 0;
         ms64_McuRollOver    = 0;
         ms64_TimestampStart = 0;
@@ -1292,15 +1325,7 @@ public class Candlelight : IDisposable
     /// </summary>
     public void DisableBootPin()
     {
-        if (!mb_InitDone || mi_WinUSB.Interface.Number == FIRMW_UPDATE_INTERFACE)
-            throw new Exception("The device must be opened for the Candlelight interface.");
-
-        kPinStatus k_PinStatus;
-        k_PinStatus.me_Operation    = ePinOperation.Disable;
-        k_PinStatus.me_PinID        = ePinID.BOOT0;
-        k_PinStatus.ms32_Reserved1  = 0;
-        k_PinStatus.ms32_Reserved2  = 0;
-        CtrlTransfer((Byte)eUsbRequest.SetPinStatus, eDirection.Out, mu8_Channel, k_PinStatus);
+        WritePin(ePinID.BOOT0, ePinOperation.Disable);
     }
 
     /// <summary>
@@ -1308,12 +1333,38 @@ public class Candlelight : IDisposable
     /// </summary>
     public bool IsBootPinEnabled()
     {
+        ePinStatus e_Status = ReadPin(ePinID.BOOT0);
+        return (e_Status & ePinStatus.Enabled) > 0;
+    }
+
+    // Here you can configure the mode and set the status of a digital GPIO pin.
+    // If a pin is in use for a LED, CAN bus,... you get error FBK_InvalidParameter.
+    // If a pin does not exist in a chip package you get no error and nothing happens.
+    // USB, Reset, Oscillator pins are not GPIO pins and cannot be modified.
+    // A pin must be configured before you can read the status.
+    // ATTENTION: Output pins are not shortcut resistant!
+    public void WritePin(ePinID e_PinID, ePinOperation e_Operation)
+    {
+        if (!mb_InitDone || mi_WinUSB.Interface.Number == FIRMW_UPDATE_INTERFACE)
+            throw new Exception("The device must be opened for the Candlelight interface.");
+
+        kPinStatus k_PinStatus;
+        k_PinStatus.me_PinID       = e_PinID;
+        k_PinStatus.me_Operation   = e_Operation;
+        k_PinStatus.ms32_Reserved1 = 0;
+        k_PinStatus.ms32_Reserved2 = 0;
+        CtrlTransfer((Byte)eUsbRequest.SetPinStatus, eDirection.Out, mu8_Channel, k_PinStatus);
+    }
+
+    // Here you can read the status (High / Low) of digital GPIO pin.
+    // The GPIO pin must be configured with WritePin() as Input or Output before you can read the status.
+    public ePinStatus ReadPin(ePinID e_PinID)
+    {
         if (!mb_InitDone || mi_WinUSB.Interface.Number == FIRMW_UPDATE_INTERFACE)
             throw new Exception("The device must be opened for the Candlelight interface.");
 
         // The requested pin ID must be transmitted in SETUP.wValue because a USB IN request cannot otherwise transmit parameters to the firmware.
-        UInt16  u16_PinStatus = CtrlTransfer<UInt16>((Byte)eUsbRequest.GetPinStatus, eDirection.In, (UInt16)ePinID.BOOT0);
-        return (u16_PinStatus & (UInt16)ePinStatus.Enabled) > 0;
+        return (ePinStatus)CtrlTransfer<UInt16>((Byte)eUsbRequest.GetPinStatus, eDirection.In, (UInt16)e_PinID);
     }
 
     // Write user data to flash memory. The firmware also stores the length of the data and returns the same data in ReadFlash()
@@ -1440,10 +1491,11 @@ public class Candlelight : IDisposable
 
     /// <summary>
     /// Calculates the count of free FIFO slots in the firmware Tx FIFO.
-    /// First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots()
-    /// and only if enough free slots are availabe call SendPacketBlob() to avoid running into a Tx buffer overflow.
-    /// ATTENTION: Use this function with care. It works as long as the other side acknowledges all packets.
-    /// In case of a Bus Passive state it may always return available slots = 0.
+    /// First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots() and only
+    /// if enough free slots are availabe call SendPacket() / SendPacketBlob() to avoid running into a Tx buffer overflow.
+    /// If you do not follow these rules, this function will not work correctly!
+    /// In case of a Bus Passive or Bus Off state no echo markers will be received.
+    /// This case is detected here and a timeout error is thrown and all markers are reset.
     /// </summary>
     public int CalculateTxFifoFreeSlots()
     {
@@ -1460,6 +1512,23 @@ public class Candlelight : IDisposable
             s32_UsedSlots = mu8_TxEchoMarker + 255 - mu8_RxEchoMarker;
         else
             s32_UsedSlots = mu8_TxEchoMarker - mu8_RxEchoMarker;
+
+        // Detect a timeout (an echo did not arrive within 2 seconds)
+        if (s32_UsedSlots > 0 && ms64_LastTxTick > 0)
+        {
+            // ms64_RxEchoTick is zero if the adapter is completely blocked, no echo received at all -> use the last Tx tick.
+            Int64 s64_LastTick = (ms64_RxEchoTick > 0) ? ms64_RxEchoTick : ms64_LastTxTick;
+
+            if (Utils.GetTickMilli() - s64_LastTick > 2000)
+            {
+                ms64_RxEchoTick  = 0;
+                ms64_LastTxTick  = 0;
+                mu8_RxEchoMarker = 0;
+                mu8_TxEchoMarker = 0;
+                mi_TxEcho = new CanPacket[256];
+                throw new Exception("Timeout: No echo received for sent CAN packets.");
+            }
+        }
 
         return CAN_QUEUE_SIZE - s32_UsedSlots;
     }
@@ -1502,27 +1571,22 @@ public class Candlelight : IDisposable
         i_Blob.me_MesgType    = eMessageType.TxBlob;
         i_Transmit.AddRange(Utils.StructureToBytesFix(i_Blob));
 
-        Byte u8_LastMarker = mu8_TxEchoMarker;
-        try
+        Byte u8_NextMarker = mu8_TxEchoMarker;
+        foreach (CanPacket i_TxPack in i_Packets)
         {
-            foreach (CanPacket i_TxPack in i_Packets)
-            {
-                i_Transmit.AddRange(TxPacketToTxBytes(i_TxPack)); // throws
-            }
-
-            if (i_Transmit.Count > MAX_BLOB_SIZE)
-                throw new Exception("Blob data exceeds MAX_BLOB_SIZE");
-
-            // Get a precise timestamp immediately before sending the packet
-            s64_WinTimestamp = Utils.GetOsTimestamp();
-            mi_PipeOut.Send(i_Transmit.ToArray());
+            i_Transmit.AddRange(TxPacketToTxBytes(i_TxPack, ref u8_NextMarker)); // throws
         }
-        catch (Exception Ex)
-        {
-            // If the packets have not been sent --> restore the Tx marker
-            mu8_TxEchoMarker = u8_LastMarker;
-            throw Ex;
-        }
+
+        if (i_Transmit.Count > MAX_BLOB_SIZE)
+            throw new Exception("Blob data exceeds MAX_BLOB_SIZE");
+
+        // Get a precise timestamp immediately before sending the packet
+        s64_WinTimestamp = Utils.GetOsTimestamp();
+        mi_PipeOut.Send(i_Transmit.ToArray()); // throws
+
+        // Set AFTER sending (only if no exception)
+        ms64_LastTxTick  = Utils.GetTickMilli();
+        mu8_TxEchoMarker = u8_NextMarker;
     }
 
     /// <summary>
@@ -1538,27 +1602,22 @@ public class Candlelight : IDisposable
         if (!mb_InitDone || !mb_Started)
             throw new Exception("The device must be open and started.");
 
-        Byte u8_LastMarker = mu8_TxEchoMarker;
-        try
-        {
-            Byte[] u8_Transmit = TxPacketToTxBytes(i_Packet); // throws
+        Byte u8_NextMarker = mu8_TxEchoMarker;
+        Byte[] u8_Transmit = TxPacketToTxBytes(i_Packet, ref u8_NextMarker); // throws
 
-            // Get a precise timestamp immediately before sending the packet
-            s64_WinTimestamp = Utils.GetOsTimestamp();
-            mi_PipeOut.Send(u8_Transmit);
-        }
-        catch (Exception Ex)
-        {
-            // If the packet has not been sent --> restore the Tx marker
-            mu8_TxEchoMarker = u8_LastMarker;
-            throw Ex;
-        }
+        // Get a precise timestamp immediately before sending the packet
+        s64_WinTimestamp = Utils.GetOsTimestamp();
+        mi_PipeOut.Send(u8_Transmit); // throws
+
+        // Set AFTER sending (only if no exception)
+        ms64_LastTxTick  = Utils.GetTickMilli();
+        mu8_TxEchoMarker = u8_NextMarker;
     }
 
     /// <summary>
     /// If the packet has insufficient bytes to match one of the CAN FD DLC values, it will be padded with PAD_BYTE.
     /// </summary>
-    private Byte[] TxPacketToTxBytes(CanPacket i_Packet)
+    private Byte[] TxPacketToTxBytes(CanPacket i_Packet, ref Byte u8_Marker)
     {
         // Pad missing bytes with zeroe's
         const Byte PAD_BYTE = 0;
@@ -1620,11 +1679,11 @@ public class Candlelight : IDisposable
         // additionally 64 waiting frames in the queue. When a Tx buffer overflow is reported any further SendPacket() is blocked.
         if (mb_EnableTxEcho)
         {
-            mu8_TxEchoMarker ++;
-            if (mu8_TxEchoMarker == 0) 
-                mu8_TxEchoMarker = 1;  // a marker value of zero does not send an echo
+            u8_Marker ++;
+            if (u8_Marker == 0) 
+                u8_Marker = 1;  // a marker value of zero does not send an echo
 
-            i_TxFrame.mu8_Marker = mu8_TxEchoMarker;
+            i_TxFrame.mu8_Marker = u8_Marker;
         }
 
         mi_TxEcho[i_TxFrame.mu8_Marker] = i_Packet;
@@ -1693,6 +1752,7 @@ public class Candlelight : IDisposable
             case eMessageType.Busload: i_Struct = Utils.BytesToStructureVar<cBusloadElmue>(u8_Frame, 0); break;
             case eMessageType.TxEcho:  i_Struct = Utils.BytesToStructureVar<cTxEchoElmue> (u8_Frame, 0);
                 mu8_RxEchoMarker = ((cTxEchoElmue)i_Struct).mu8_Marker;
+                ms64_RxEchoTick  = Utils.GetTickMilli();
                 break;
             default:
                 throw new Exception("Received invalid USB message device (MessageType = " + u8_Frame[1] + ")");

@@ -602,33 +602,167 @@ class kFilter(ctypes.Structure):
 
 # -----------------------------------------
 
-# 16 bit = 65536 possible operations
-# 16 bit
-class ePinOperation(IntEnum):
-    Reset    = 0 # Set pin to Low
-    Set      = 1 # Set pin to High
-    Tristate = 2 # Set pin into tri-state mode.
-    PullDown = 3 # Enable a pull down resistor.
-    PullUp   = 4 # Enable a pull up resistor.
-    Disable  = 5 # Disable pin (used for pin BOOT0 in the Option Bytes)
-    Enable   = 6 # Enable  pin
-    # xxxx       # future expansions are easily possible
-
-# ---------------
-
 # This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
-# In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
-# But it would be completely wrong to allow the user to set *ANY* pin here like Pin 15 of GPIO port B.
-# Many pins have special functions and changing them may result in a crash.
-# If you add pins to be controlled here, make sure that only valid values are accepted.
-# For example if you have a board with more LEDs than usual a new Pin ID could be PINID_LED_ERROR.
-# As the pins depend on the board, the final pins will have to be defined in settings.h under #if defined(BoardName) ...
-# and here only an ID is defined that is forwarded to the destination pin and port defined in settings.h
-# Currently only disabling pin BOOT0 is implemented.
-# 16 bit
 class ePinID(IntEnum):
     BOOT0 = 1  # the pin BOOT0 can be disabled in the Option Bytes
     # xxxx     # future expansions are easily possible
+    
+    # -------- for developer boards ---------
+    # ATTENTION: 
+    # If you set a GPIO pin that is already used for CAN, LED or Terminator you get an error Invalid Parameter.
+    # If you set a GPIO pin that does not exist, you will get no error. The HAL from STM does not check for invalid pins.
+
+    # GPIO Port A
+    PA_0  = 0x10
+    PA_1  = 0x11
+    PA_2  = 0x12
+    PA_3  = 0x13
+    PA_4  = 0x14
+    PA_5  = 0x15
+    PA_6  = 0x16
+    PA_7  = 0x17
+    PA_8  = 0x18
+    PA_9  = 0x19
+    PA_10 = 0x1A
+    PA_11 = 0x1B
+    PA_12 = 0x1C
+    PA_13 = 0x1D
+    PA_14 = 0x1E
+    PA_15 = 0x1F
+
+    # GPIO Port B
+    PB_0  = 0x20
+    PB_1  = 0x21
+    PB_2  = 0x22
+    PB_3  = 0x23
+    PB_4  = 0x24
+    PB_5  = 0x25
+    PB_6  = 0x26
+    PB_7  = 0x27
+    PB_8  = 0x28
+    PB_9  = 0x29
+    PB_10 = 0x2A
+    PB_11 = 0x2B
+    PB_12 = 0x2C
+    PB_13 = 0x2D
+    PB_14 = 0x2E
+    PB_15 = 0x2F
+
+    # GPIO Port C
+    PC_0  = 0x30
+    PC_1  = 0x31
+    PC_2  = 0x32
+    PC_3  = 0x33
+    PC_4  = 0x34
+    PC_5  = 0x35
+    PC_6  = 0x36
+    PC_7  = 0x37
+    PC_8  = 0x38
+    PC_9  = 0x39
+    PC_10 = 0x3A
+    PC_11 = 0x3B
+    PC_12 = 0x3C
+    PC_13 = 0x3D
+    PC_14 = 0x3E
+    PC_15 = 0x3F
+
+    # GPIO Port D
+    PD_0  = 0x40
+    PD_1  = 0x41
+    PD_2  = 0x42
+    PD_3  = 0x43
+    PD_4  = 0x44
+    PD_5  = 0x45
+    PD_6  = 0x46
+    PD_7  = 0x47
+    PD_8  = 0x48
+    PD_9  = 0x49
+    PD_10 = 0x4A
+    PD_11 = 0x4B
+    PD_12 = 0x4C
+    PD_13 = 0x4D
+    PD_14 = 0x4E
+    PD_15 = 0x4F
+
+    # GPIO Port E
+    PE_0  = 0x50
+    PE_1  = 0x51
+    PE_2  = 0x52
+    PE_3  = 0x53
+    PE_4  = 0x54
+    PE_5  = 0x55
+    PE_6  = 0x56
+    PE_7  = 0x57
+    PE_8  = 0x58
+    PE_9  = 0x59
+    PE_10 = 0x5A
+    PE_11 = 0x5B
+    PE_12 = 0x5C
+    PE_13 = 0x5D
+    PE_14 = 0x5E
+    PE_15 = 0x5F
+
+    # GPIO Port F
+    PF_0  = 0x60
+    PF_1  = 0x61
+    PF_2  = 0x62
+    PF_3  = 0x63
+    PF_4  = 0x64
+    PF_5  = 0x65
+    PF_6  = 0x66
+    PF_7  = 0x67
+    PF_8  = 0x68
+    PF_9  = 0x69
+    PF_10 = 0x6A
+    PF_11 = 0x6B
+    PF_12 = 0x6C
+    PF_13 = 0x6D
+    PF_14 = 0x6E
+    PF_15 = 0x6F
+
+    # GPIO Port G
+    PG_0  = 0x70
+    PG_1  = 0x71
+    PG_2  = 0x72
+    PG_3  = 0x73
+    PG_4  = 0x74
+    PG_5  = 0x75
+    PG_6  = 0x76
+    PG_7  = 0x77
+    PG_8  = 0x78
+    PG_9  = 0x79
+    PG_10 = 0x7A
+    PG_11 = 0x7B
+    PG_12 = 0x7C
+    PG_13 = 0x7D
+    PG_14 = 0x7E
+    PG_15 = 0x7F    
+    
+# 16 bit = 65536 possible operations
+# 16 bit
+class ePinOperation(IntEnum):
+    # GPIO pins
+    OutLow     = 0 # Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant! 
+    OutHigh    = 1 # Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant!
+    InNoPull   = 2 # Set pin to input with no resistor (Tristate)
+    InPullDown = 3 # Set pin to input with pull Down resistor.
+    InPullUp   = 4 # Set pin to input with pull Up resistor.
+
+    # BOOT0 pin (option  bytes)
+    Disable    = 5 # Disable pin
+    Enable     = 6 # Enable  pin 
+    # xxxx         # future expansions are easily possible  
+
+# ELM_ReqGetPinStatus (bit flags)
+# The USB protocol does not allow to receive OUT data bytes from the host and return in the same SETUP request IN data bytes to the host.
+# So we cannot receive the desired pin ID from the host and return the pin status in the data bytes.
+# Therefore this command must receive the requested Pin ID in the SETUP packet in wValue (16 bit).
+# Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
+# 16 bit
+class ePinStatus(IntFlag):
+    High    = 0x0001  # GPIO pins: The pin is currently High.    If this bit is not set it is Low.
+    Enabled = 0x0002  # BOOT0 pin: The pin is currently Enabled. If this bit is not set it is Disabled.
+    # xxxx            # future expansions are easily possible
 
 # ELM_ReqSetPinStatus
 class kPinStatus(ctypes.Structure):
@@ -639,19 +773,6 @@ class kPinStatus(ctypes.Structure):
         ("Reserved1", ctypes.c_uint32),
         ("Reserved2", ctypes.c_uint32),
     ]
-
-# -------------------
-
-# ELM_ReqGetPinStatus (bit flags)
-# The USB protocol does not allow to receive OUT data bytes from the host and return in the same SETUP request IN data bytes to the host.
-# So we cannot receive the desired pin ID from the host and return the pin status in the data bytes.
-# Therefore this command must receive the requested Pin ID in the SETUP packet in wValue (16 bit).
-# Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
-# 16 bit
-class ePinStatus(IntFlag):
-    High    = 0x0001  # the pin is currently High.    If this bit is not set it is Low.
-    Enabled = 0x0002  # the pin is currently Enabled. If this bit is not set it is Disabled.
-    # xxxx            # future expansions are easily possible
 
 # -----------------------------------------------------------------------------------------------
 

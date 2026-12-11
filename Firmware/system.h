@@ -44,6 +44,8 @@ eMcuSerie     system_get_mcu_serie();
 uint32_t      system_get_timestamp();
 uint32_t      system_get_flash_addr(uint32_t segment);
 eFeedback     system_write_flash(uint32_t segment, uint8_t* buffer, uint16_t data_len);
+eFeedback     system_set_pin_status(ePinID e_Pin, ePinOperation e_Operation);
+eFeedback     system_get_pin_status(ePinID e_Pin, ePinStatus* e_Status);
 
 // ARM's
 // "Application Note 321 ARM Cortex-M Programming Guide to Memory Barrier Instructions"

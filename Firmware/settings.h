@@ -11,62 +11,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include "common.h"
 
 // Two helper macros because the precompiler is not able to conacatenate a string with a constant
 #define STR_HELPER(x) #x
 #define STR(x) STR_HELPER(x)
-
-// ============================================================================================
-// The following enums are used for Slcan and Candlelight
-
-// If command feedback is enabled these error codes are sent to the host.
-// This enum is used for Slcan and for Candlelight.
-// Slcan sends errors as "#1\r" which means FBK_InvalidCommand.
-// Candlelight sends errors with command ELM_ReqGetLastError.
-typedef enum // sent as 8 bit
-{
-    FBK_RetString = 1,            // The reponse has already been sent over USB --> no additional feedback. This is used only internally.
-    FBK_Success   = 2,            // Command successfully executed
-    // --------------------------
-    FBK_InvalidCommand    = '1',  // "#1" = The command is invalid
-    FBK_InvalidParameter,         // "#2" = One of the parameters is invalid
-    FBK_AdapterMustBeOpen,        // "#3" = The command cannot be executed before opening the adapter
-    FBK_AdapterMustBeClosed,      // "#4" = The command cannot be executed after  opening the adapter
-    FBK_ErrorFromHAL,             // "#5" = The HAL from ST Microelectronics has reported an error
-    FBK_UnsupportedFeature,       // "#6" = The feature is not implemented or not supported by the board
-    FBK_TxBufferFull,             // "#7" = Sending is not possible because the buffer is full (only Slcan)
-    FBK_BusIsOff,                 // "#8" = Sending is not possible because the processor is blocked in the BusOff state
-    FBK_NoTxInSilentMode,         // "#9" = Sending is not possible because the adapter is in Bus Monitoring mode
-    FBK_BaudrateNotSet,           // "#:" = Opening the adapter is not possible if no baudrate has been set
-    FBK_OptBytesProgrFailed,      // "#;" = Programming the Option Bytes failed
-    FBK_ResetRequired,            // "#<" = The user must reconnect the USB cable or press the Reset button to enter boot mode
-    FBK_ParamOutOfRange,          // "#=" = A paramter is outside the valid range
-} eFeedback;
-
-// If bus status is BUS_OFF both LED's (Rx + Tx) are permanently ON
-// This status is controlled only by hardware
-// Slcan sends this in the error report "EXXXXXXXX\r"
-typedef enum // sent as 4 bit
-{
-    BUS_StatusActive     = 0x00, // operational  (must be zero because this is not an error)
-    BUS_StatusWarning    = 0x10, // set in can.c (>  96 errors)
-    BUS_StatusPassive    = 0x20, // set in can.c (> 128 errors)
-    BUS_StatusOff        = 0x30, // set in can.c (> 248 errors)
-} eErrorBusStatus;
-
-// If any of these flags is set, both LED's (Rx + Tx) are permanently ON
-// These flags are reset after sending them once to the host
-// They are set again if the error is still present
-// Slcan sends this in the error report "EXXXXXXXX\r"
-// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, ElmüSoft: MSG_Error)
-typedef enum // sent as 8 bit
-{
-    APP_CanRxFail       = 0x01, // CAN packets arrive faster than the firmware can process them
-    APP_CanTxFail       = 0x02, // trying to send while in silent mode, while bus off or adaper not open or invalid Tx packet or HAL error
-    APP_CanTxOverflow   = 0x04, // a CAN packet could not be sent because the Tx FIFO + buffer are full (mostly because bus is passive).
-    APP_UsbInOverflow   = 0x08, // a USB IN packet could not be sent because CAN traffic is faster than USB transfer.
-    APP_CanTxTimeout    = 0x10, // a packet in the transmit FIFO was not acknowledged during 500 ms --> abort Tx and clear Tx buffer.
-} eErrorAppFlags;
 
 // ============================================================================================
 // MCU_SERIE is defined in the Makefile
@@ -136,6 +85,7 @@ typedef enum // sent as 8 bit
 #elif defined(OleksiiSolo)
 
     // Maximum 24 characters!
+    // This board has a severe hardware misdesign: It ALWAYS starts in Boot mode if the optioon bytes do not disable pin BOOT0.
     #define ADAPTER_NAME        "Oleksii Solo"
 
     // Oleksii puts a 8 MHz quartz on the single channel board
@@ -159,6 +109,7 @@ typedef enum // sent as 8 bit
 
     // Oleksii puts a 8 MHz quartz on the dual channel board
     // The board has 2 CAN connectors and creates 2 independent Candlelight USB interfaces.
+    // This board has a severe hardware misdesign: It ALWAYS starts in Boot mode if the optioon bytes do not disable pin BOOT0.
     #define CHANNEL_COUNT       2
     // ------------------------------------------------------------
     //                          Channel 1:               Channel 2:
@@ -187,6 +138,7 @@ typedef enum // sent as 8 bit
 
     // Oleksii puts a 8 MHz quartz on the triple channel board.
     // The board has 3 CAN channels and creates 3 independent Candlelight USB interfaces.
+    // This stupidly designed board has no USB plug (deprecated)!
     #define CHANNEL_COUNT       3
     // --------------------------------------------------------------------------------------
     //                          Channel 1:               Channel 2:               Channel 3:
@@ -219,6 +171,7 @@ typedef enum // sent as 8 bit
     #define ADAPTER_NAME        "WeAct Studio v1"
 
     // The WeActStudio USB2CANFD v1 has a STM32G0B1 processor and a 16 MHz quartz
+    // Read the manual about this crippled board!
     #define CHANNEL_COUNT       1
     #define CAN_INTERFACES      FDCAN1
     #define CAN_PINS            GPIO_PIN_8 | GPIO_PIN_9  // Rx = PB8, Tx = PB9
@@ -277,9 +230,9 @@ typedef enum // sent as 8 bit
     // -------------------
     // The board has no Tx/Rx LEDs
     #define LED_TX_PINS         -1
-    #define LED_TX_PORTS        GPIOA
+    #define LED_TX_PORTS        GPIOA // Dummy
     #define LED_RX_PINS         -1
-    #define LED_RX_PORTS        GPIOA
+    #define LED_RX_PORTS        GPIOA // Dummy
     // The blue "Status" LED is connected between PA13 and Ground.
     // After Reset it is ON by internal pull up resistor in the processor.
     // The firmware switches the Power LED output pin PA13 to Ground with LED_ON = GPIO_PIN_RESET (defined below)

@@ -90,19 +90,3 @@ void USB_UCPD1_2_IRQHandler()
     HAL_PCD_IRQHandler(&PCD_Handle);
 }
 
-// ---------------------------------------------------------------------
-
-// Handle FDCAN interrupts for STM32G4xx
-void FDCAN1_IT0_IRQHandler(void)
-{
-    // This calls HAL_FDCAN_TimestampWraparoundCallback()
-    HAL_FDCAN_IRQHandler(can_get_handle(0));
-}
-
-// Handle FDCAN interrupts for STM32G0xx
-void TIM16_FDCAN_IT0_IRQHandler(void)
-{
-    // This calls HAL_FDCAN_TimestampWraparoundCallback()
-    HAL_FDCAN_IRQHandler(can_get_handle(0));
-}
-

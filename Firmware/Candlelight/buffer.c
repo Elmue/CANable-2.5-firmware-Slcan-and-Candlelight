@@ -26,24 +26,19 @@ extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 // To interpret the bytes of a USB packet, that was received from the host in usb_class.c, the protocol must be known.
 bool GLB_ProtoElmue = false;
 
-// ----- Class Instance
+// ----- Class Instances
 buf_class  buf_inst[CHANNEL_COUNT] = {0};
 
-// ----- private enums
-typedef enum
-{
-    FIFO_ReadNext, // read the current Fifo element and advance to the next
-    FIFO_Peek,     // only read the current Fifo element
-} eFifoRead;
-
 // ----- private FIFO
-void  FifoReset(kFifo* Fifo, void* Ptr,  int Size, int Capacity);
-bool  FifoWrite(kFifo* Fifo, void* Data, int Size);
-bool  FifoRead (kFifo* Fifo, void* Data, int Size, eFifoRead  e_Read);
+void  FifoInit    (kFifo* Fifo, void* Ptr,  int Size, int Capacity);
+bool  FifoWrite   (kFifo* Fifo, void* Data, int Size, bool* Overflow);
+bool  FifoRead    (kFifo* Fifo, void* Data, int Size);
+int   FifoReadBlob(kFifo* Fifo, uint8_t* Dest, int MaxBytes, int MaxFrames, int* BytesCopied);
 // ----- private Methods
-void       buf_process_host (uint8_t channel, buf_class* usb_buf);
-void       buf_process_can  (uint8_t channel, buf_class* can_buf);
+void       buf_process_host    (uint8_t channel, buf_class* usb_buf);
+void       buf_process_can     (uint8_t channel, buf_class* can_buf);
 bool       buf_store_can_frame (uint8_t channel, uint8_t* can_frame);
+void       buf_send_fake_echo  (uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data);
 void       buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint8_t *rx_data, uint32_t fake_echo);
 buf_class* buf_get_inst_for_usb(uint8_t channel);
 
@@ -62,10 +57,30 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
     buf_class* inst = &buf_inst[channel];
 
     if (clear_can)
-        FifoReset(&inst->can_fifo,  inst->can_buffer,  sizeof(kCanFrameObject), CAN_QUEUE_SIZE);
+        FifoInit(&inst->can_fifo,  inst->can_buffer,  sizeof(kCanFrameObject), CAN_QUEUE_SIZE);
 
     if (clear_host)
-        FifoReset(&inst->host_fifo, inst->host_buffer, sizeof(kHostFrameUnion), HOST_QUEUE_SIZE);
+        FifoInit(&inst->host_fifo, inst->host_buffer, sizeof(kHostFrameUnion), HOST_QUEUE_SIZE);
+}
+
+// public
+// After Tx timeout or Bus Off -> drop all CAN Tx packets and send legacy fake echoes.
+// cangen is so primitive that it blocks if it does not receive a fake echo.
+// cangen is not able to detect an error frame with ERID_Bus_is_off or ERID_Tx_Timeout,
+// then show an error message to the user and discard all pending Tx transfers and stop waiting for more fake echo's.
+// This function ia a workaround only required for the primitive cangen.
+// This function sends a fake echo to the host ALTHOUGH a packet has never been sent to CAN bus!
+// This is TOTALLY wrong, but otherwise primitive cangen hangs forever.
+void buf_drop_can_packets(uint8_t channel)
+{
+    buf_class* can_buf = &buf_inst[channel];
+
+    kCanFrameObject k_CanFrame;
+    while (FifoRead(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame)))
+    {
+        if (!GLB_ProtoElmue)
+            buf_send_fake_echo(channel, &k_CanFrame.header, k_CanFrame.data);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -98,55 +113,39 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
         return;
 #endif
 
+    // Using the optimized new ElmüSoft protocol reduces unnecessary USB overhead as it was sent by the legacy firmware.
+    // If a CAN frame has only 2 data bytes, send only 2 data bytes over USB.
+    // All ElmüSoft messages use the same header, no matter if CAN packet or an ASCII message.
+    // If ELM_DevFlagSendUsbBlobs is set --> send multiple fames in one blob to the host.
+    if ((GLB_UserFlags[channel] & USR_SendBlobs) && usb_buf->host_fifo.Count >= 2)
+    {
+        kBlob* blob = (kBlob*)usb_buf->to_host_buf;
+        blob->msg_type = MSG_RxBlob;
+
+        // The frames are copied from host_fifo into to_host_buf.
+        // frame_count is a byte --> MaxFrames = 250
+        int bytes_written  = 0;
+        int frames = FifoReadBlob(&usb_buf->host_fifo, usb_buf->to_host_buf + sizeof(kBlob), MAX_BLOB_SIZE - sizeof(kBlob), 250, &bytes_written);
+        if (frames > 0)
+        {
+            blob->frame_count = frames;
+            // USBD_SendInDataToHost needs a buffer that remains unchanged until the send process has finished, not a local variable!
+            USBD_SendInDataToHost(channel, usb_buf->to_host_buf, sizeof(kBlob) + bytes_written);
+            return;
+        }
+        // frames == 0 --> the first frame has an invalid size --> send it alone below, so it cannot block the FIFO
+    }
+
     kHostFrameUnion k_HostFrame; // size = 80 byte
-    if (!FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_ReadNext))
+    if (!FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame)))
         return; // nothing to be sent
 
     uint16_t len;
     if (GLB_ProtoElmue) // new ElmüSoft protocol
     {
-        // Using the optimized new ElmüSoft protocol reduces unnecessary USB overhead as it was sent by the legacy firmware.
-        // If a CAN frame has only 2 data bytes, send only 2 data bytes over USB.
-        // All ElmüSoft messages use the same header, no matter if CAN packet or an ASCII message.
-        // If ELM_DevFlagSendUsbBlobs is set --> send multiple fames in one blob to the host.
-
-        // Send blob with multiple frames
-        if ((GLB_UserFlags[channel] & USR_SendBlobs) && !usb_buf->host_fifo.IsEmpty)
-        {
-            kBlob* blob = (kBlob*)usb_buf->to_host_buf;
-            blob->frame_count = 0;
-            blob->msg_type    = MSG_RxBlob;
-            len = sizeof(kBlob);
-
-            // Copy all frames in host_buffer into to_host_buf
-            while (true)
-            {
-                uint16_t size = k_HostFrame.Header.size;
-                memcpy(usb_buf->to_host_buf + len, &k_HostFrame, size);
-                len += size;
-                blob->frame_count ++;
-
-                // frame_count is a byte --> max count = 255
-                if (blob->frame_count > 250)
-                    break;
-
-                // peek the next frame without incrementing the Fifo read index
-                if (!FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_Peek))
-                    break;
-
-                // check if the next frame still fits into to_host_buf
-                if (len + k_HostFrame.Header.size >= MAX_BLOB_SIZE)
-                    break;
-
-                // read the next frame and increment the Fifo index
-                FifoRead(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame), FIFO_ReadNext);
-            }
-        }
-        else // only one ElmüSoft frame to be sent
-        {
-            len = k_HostFrame.Header.size;
-            memcpy(usb_buf->to_host_buf, &k_HostFrame, len);
-        }
+        // only one ElmüSoft frame to be sent
+        len = k_HostFrame.Header.size;
+        memcpy(usb_buf->to_host_buf, &k_HostFrame, len);
     }
     else // legacy Geschwister Schneider protocol
     {
@@ -164,27 +163,27 @@ void buf_process_host(uint8_t channel, buf_class* usb_buf)
 }
 
 // called from the main loop
-// send a host packet to CAN bus if can_buffer has data
+// send a host packet from can_fifo to CAN bus if can_buffer has data
 void buf_process_can(uint8_t channel, buf_class* can_buf)
 {
     if (!can_is_tx_fifo_free(channel))
         return; // all 3 CAN Tx FIFO's are full
 
     kCanFrameObject k_CanFrame;
-    if (!FifoRead(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame), FIFO_ReadNext))
+    if (!FifoRead(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame)))
         return; // nothing to be sent
 
     // ------------------------------
 
-    // abort if the silent mode is enabled or bus is off.
-    if (can_is_tx_allowed(channel) != FBK_Success)
+    if (can_is_tx_allowed(channel) == FBK_Success)
+    {
+        can_send_packet(channel, &k_CanFrame.header, k_CanFrame.data);
+        // At this point the Tx packet is in the CAN Tx FIFO, but it has not yet been transmitted to CAN bus.
+    }
+    else // Bus Off or Silent Mode
     {
         error_assert(channel, APP_CanTxFail, true); // both LED ON
-        return; // do not send the message
     }
-
-    can_send_packet(channel, &k_CanFrame.header, k_CanFrame.data);
-    // At this point the Tx packet is in the CAN Tx FIFO, but it has not yet been transmitted to CAN bus.
 
     if (GLB_ProtoElmue) // new ElmüSoft protocol
     {
@@ -203,18 +202,25 @@ void buf_process_can(uint8_t channel, buf_class* can_buf)
         // If Linux cangen does not receive this fake echo, it stops sending after 10 USB OUT transfers
         // and throws a not understandable and misleading error message: "No buffer space available".
 
-        FDCAN_TxHeaderTypeDef* tx_header = &k_CanFrame.header;
-        FDCAN_RxHeaderTypeDef  rx_header;
-        rx_header.Identifier          = tx_header->Identifier;
-        rx_header.IdType              = tx_header->IdType;
-        rx_header.RxFrameType         = tx_header->TxFrameType;
-        rx_header.DataLength          = tx_header->DataLength;
-        rx_header.ErrorStateIndicator = tx_header->ErrorStateIndicator;
-        rx_header.BitRateSwitch       = tx_header->BitRateSwitch;
-        rx_header.FDFormat            = tx_header->FDFormat;
-
-        buf_store_rx_packet_echo(channel, &rx_header, k_CanFrame.data, tx_header->MessageMarker);
+        buf_send_fake_echo(channel, &k_CanFrame.header, k_CanFrame.data);
     }
+}
+
+// The legacy protocol sends ALWAYS a fake echo to the host even if the Tx FIFO is full and nothing was sent to CAN bus
+// or the host has sent a corrupt packet or the processor is in silent mode or Bus Off or Tx Timeout.
+void buf_send_fake_echo(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data)
+{
+    FDCAN_RxHeaderTypeDef rx_header;
+    rx_header.RxTimestamp         = system_get_timestamp();
+    rx_header.Identifier          = tx_header->Identifier;
+    rx_header.IdType              = tx_header->IdType;
+    rx_header.RxFrameType         = tx_header->TxFrameType;
+    rx_header.DataLength          = tx_header->DataLength;
+    rx_header.ErrorStateIndicator = tx_header->ErrorStateIndicator;
+    rx_header.BitRateSwitch       = tx_header->BitRateSwitch;
+    rx_header.FDFormat            = tx_header->FDFormat;
+
+    buf_store_rx_packet_echo(channel, &rx_header, tx_data, tx_header->MessageMarker);
 }
 
 // public function
@@ -261,6 +267,7 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
 {
     uint32_t can_id;
     uint8_t  flags;
+    bool     error   = false;
     int      can_dlc = 0;
     uint8_t  marker  = 0;
     uint8_t* frame_data;
@@ -313,7 +320,8 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
     if (can_dlc < 0 || can_dlc > 15)
     {
         error_assert(channel, APP_CanTxFail, true); // both LED ON
-        return false; // host has sent an invalid DLC or an invalid byte_count
+        can_dlc = 0;
+        error   = true; // host sent invalid DLC or invalid byte_count
     }
 
     // ------------------------------
@@ -326,6 +334,7 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
     tx_header.TxEventFifoControl  = FDCAN_STORE_TX_EVENTS; // always! Tx Event flashes the Tx LED
     tx_header.ErrorStateIndicator = can_is_passive(channel) ? FDCAN_ESI_PASSIVE : FDCAN_ESI_ACTIVE;
     tx_header.MessageMarker       = marker;
+    tx_header.DataLength          = can_dlc;
 
     if (can_id & CAN_ID_29Bit)
     {
@@ -344,9 +353,8 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
     {
         if (!can_using_FD(channel))
         {
-            // the host tries to send a CAN FD packet in classic mode (data baudrate has not been set)
             error_assert(channel, APP_CanTxFail, true); // both LED ON
-            return false;
+            error = true; // host sent CAN FD packet in classic mode
         }
 
         tx_header.FDFormat = FDCAN_FD_CAN;
@@ -356,12 +364,18 @@ bool buf_store_can_frame(uint8_t channel, uint8_t* can_frame)
             tx_header.BitRateSwitch = FDCAN_BRS_ON;
     }
 
-    tx_header.DataLength = can_dlc;
+    if (error || !buf_store_tx_packet(channel, &tx_header, frame_data))
+    {
+        // here the can_fifo is full or the host has sent a corrupt packet
+        if (!GLB_ProtoElmue)
+            buf_send_fake_echo(channel, &tx_header, frame_data);
 
-    return buf_store_tx_packet(channel, &tx_header, frame_data);
+        return false;
+    }
+    return true;
 }
 
-// Enqueue a packet for CAN bus.
+// Enqueue a packet for CAN bus. Store in can_fifo.
 bool buf_store_tx_packet(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint8_t* tx_data)
 {
     buf_class* can_buf = &buf_inst[channel];
@@ -369,12 +383,31 @@ bool buf_store_tx_packet(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header, uint
     kCanFrameObject k_CanFrame;
     memcpy(&k_CanFrame.header, tx_header, sizeof(k_CanFrame.header));
     memcpy(&k_CanFrame.data,   tx_data,   sizeof(k_CanFrame.data));
-    if (FifoWrite(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame)))
-        return true;
+    
+    bool overflow;
+    bool success = FifoWrite(&can_buf->can_fifo, &k_CanFrame, sizeof(k_CanFrame), &overflow);
 
-    // in case of buffer overflow inform the host immediately, so the host stops sending more packets and displays an error to the user.
-    error_assert(channel, APP_CanTxOverflow, true); // Both LED's = ON
-    return false;
+    // An overflow will never happen if the computer software is programmed correctly.
+    // In case of the legacy firmware the host must not send more packets when it does not receive fake echo frames.
+    // In case of the ElmüSoft firmware study the C++, C# or Python demo how to program this correctly.
+    if (overflow)
+        error_assert(channel, APP_CanTxOverflow, true); // programming error -> report once immediately
+        
+    return success;
+}
+
+// Enqueue data for USB. Store in host_fifo.
+// All data sent to the host must go through this function.
+bool buf_store_host_data(uint8_t channel, void* data, int size)
+{
+    buf_class* usb_buf = buf_get_inst_for_usb(channel);
+
+    bool overflow;
+    bool success = FifoWrite(&usb_buf->host_fifo, data, size, &overflow);
+    if (overflow)
+        error_assert(channel, APP_UsbInOverflow, true); // CAN traffic is faster than USB transfer -> report once immediately 
+
+    return success;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -391,8 +424,6 @@ void buf_store_rx_packet(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint
 // fake_echo is only used for legacy mode
 void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header, uint8_t *rx_data, uint32_t fake_echo)
 {
-    uint32_t u32_Timestamp = system_get_timestamp();
-
     uint32_t can_id;
     if (rx_header->IdType == FDCAN_EXTENDED_ID)
         can_id = (rx_header->Identifier & CAN_MASK_29) | CAN_ID_29Bit;
@@ -431,7 +462,7 @@ void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header,
         frame->header.msg_type = MSG_RxFrame;
         frame->flags           = flags;
         frame->can_id          = can_id;
-        frame->timestamp       = u32_Timestamp;
+        frame->timestamp       = rx_header->RxTimestamp;
 
         // Append only the data bytes that are in use.
         if (GLB_UserFlags[channel] & USR_Timestamp)
@@ -458,13 +489,12 @@ void buf_store_rx_packet_echo(uint8_t channel, FDCAN_RxHeaderTypeDef *rx_header,
         // In the inefficient legacy GS protocol the timestamp comes behind the data bytes
         // For CAN FD always 64 bytes are sent over USB although only 3 data bytes may be in use.
         if (rx_header->FDFormat == FDCAN_FD_CAN)
-            frame->pack_FD.timestamp_us = u32_Timestamp;
+            frame->pack_FD.timestamp_us      = rx_header->RxTimestamp;
         else // classic frame
-            frame->pack_classic.timestamp_us = u32_Timestamp;
+            frame->pack_classic.timestamp_us = rx_header->RxTimestamp;
     }
 
-    buf_class* usb_buf = buf_get_inst_for_usb(channel);
-    FifoWrite(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame)); // Fifo overflow is reported in buf_process()
+    buf_store_host_data(channel, &k_HostFrame, sizeof(k_HostFrame));
 }
 
 // a CAN packet from the Tx FIFO has been sent and acknowledged on CAN bus --> send marker to host.
@@ -478,17 +508,16 @@ void buf_store_tx_echo(uint8_t channel, FDCAN_TxEventFifoTypeDef* tx_event)
     k_Echo.header.size     = sizeof(kTxEchoElmue);
     k_Echo.header.msg_type = MSG_TxEcho;
     k_Echo.marker          = tx_event->MessageMarker;
-    k_Echo.timestamp       = system_get_timestamp();
+    k_Echo.timestamp       = tx_event->TxTimestamp;
 
     if ((GLB_UserFlags[channel] & USR_Timestamp) == 0)
         k_Echo.header.size -= 4;
 
-    buf_class* usb_buf = buf_get_inst_for_usb(channel);
-    FifoWrite(&usb_buf->host_fifo, &k_Echo, sizeof(k_Echo)); // Fifo overflow is reported in buf_process()
+    buf_store_host_data(channel, &k_Echo, sizeof(k_Echo));
 }
 
 // append an error frame to the host_buffer
-void buf_store_error(uint8_t channel)
+bool buf_store_error(uint8_t channel)
 {
     uint32_t u32_Timestamp = system_get_timestamp();
 
@@ -557,7 +586,7 @@ void buf_store_error(uint8_t channel)
         // Byte 5 is unused in legacy firmware. The new firmware transmits more error details here.
         // The legacy firmware only supported ER1_Rx/Tx_Buffer_Overflow. The app_flags give more details.
         frame_data[5] = state->app_flags;
-        
+
         frame_elmue->header.size     = sizeof(kErrorElmue);
         frame_elmue->header.msg_type = MSG_Error;
         frame_elmue->err_id          = can_id; // the flag CAN_ID_Error is not needed as we have MSG_Error
@@ -567,7 +596,7 @@ void buf_store_error(uint8_t channel)
             frame_elmue->header.size -= 4;
     }
     else // legacy Geschwister Schneider protocol
-    {   
+    {
         // The host uses the new protocol    --> all the app_flags are sent in byte 5
         // The host uses the legacy protocol --> clone the flags to ID and Byte 1
         // APP_CanRxFail and APP_CanTxFail cannot be sent as there is no legacy error flag defined for these errors.
@@ -581,28 +610,17 @@ void buf_store_error(uint8_t channel)
         if (frame_data[2] > 0) can_id |= ERID_Protocol_violation;
 
         // This flag is totally useless as the information is already in the bytes 6 and 7,
-        // but for compatibility with the unintelligent legacy protocol it is also set.    
+        // but for compatibility with the unintelligent legacy protocol it is also set.
         if (frame_data[6] || frame_data[7])
             can_id |= ERID_TxRx_error_counter; // same flag 0x200 has different meaning in ElmüSoft / legacy mode
-    
+
         frame_gs->channel = channel;
         frame_gs->echo_id = ECHO_RxData;
         frame_gs->can_id  = can_id | CAN_ID_Error;
         frame_gs->can_dlc = 8;
-        frame_gs->pack_classic.timestamp_us = u32_Timestamp;        
+        frame_gs->pack_classic.timestamp_us = u32_Timestamp;
     }
-
-    buf_class* usb_buf = buf_get_inst_for_usb(channel);
-    FifoWrite(&usb_buf->host_fifo, &k_HostFrame, sizeof(k_HostFrame)); // Fifo overflow is reported in buf_process()
-
-    error_clear(channel);
-}
-
-// Send a debug message or busload report to the host
-bool buf_store_host_packet(uint8_t channel, void* packet, int size)
-{
-    buf_class* usb_buf = buf_get_inst_for_usb(channel);
-    return FifoWrite(&usb_buf->host_fifo, packet, size); // Fifo overflow is reported in buf_process()
+    return buf_store_host_data(channel, &k_HostFrame, sizeof(k_HostFrame));
 }
 
 // ---------------------------------------------
@@ -613,7 +631,7 @@ buf_class* buf_get_instance(uint8_t channel)
 }
 
 // Although the multi channel firmware creates one USB interface for each CAN channel,
-// The legacy protocol routes all traffic of all CAN channels through the first USB interface (EP 81 / 02) for backward compatibility.
+// the legacy protocol routes all traffic of all CAN channels through the first USB interface (EP 81 / 02) for backward compatibility.
 // kHostFrameLegacy.channel tells the host which channel is the origin/destination of the packet.
 buf_class* buf_get_inst_for_usb(uint8_t channel)
 {
@@ -627,7 +645,7 @@ buf_class* buf_get_inst_for_usb(uint8_t channel)
 // Fifo added by ElmüSoft
 // This Fifo replaces the extremely ugly and clumsy ringbuffer of the legacy firmware
 
-void FifoReset(kFifo* Fifo, void* Ptr, int Size, int Capacity)
+void FifoInit(kFifo* Fifo, void* Ptr, int Size, int Capacity)
 {
     Fifo->Buffer   = (uint8_t*)Ptr;
     Fifo->ElemSize = Size;
@@ -638,8 +656,9 @@ void FifoReset(kFifo* Fifo, void* Ptr, int Size, int Capacity)
     Fifo->IsEmpty  = true;
 }
 
-// e_Write == FIFO_Urgent --> insert a Tx error frame before the FIFO data to be reported immediately to the host.
-bool FifoWrite(kFifo* Fifo, void* Data, int Size)
+// Overflow error is reported only once when the FIFO is reaching Full state for the first time, not when already full,
+// otherwise the same error would be reported multiple times.
+bool FifoWrite(kFifo* Fifo, void* Data, int Size, bool* Overflow)
 {
     system_disable_irq();
 
@@ -652,14 +671,16 @@ bool FifoWrite(kFifo* Fifo, void* Data, int Size)
         Fifo->Count ++;
         Fifo->IsFull  = Fifo->Count == Fifo->MaxCount;
         Fifo->IsEmpty = false;
+
+        *Overflow = Fifo->IsFull;
     }
+    else *Overflow = false;
 
     system_enable_irq();
     return Success;
 }
 
-// e_Read == FIFO_Peek --> return the current read element without incrementing the read index
-bool FifoRead(kFifo* Fifo, void* Data, int Size, eFifoRead e_Read)
+bool FifoRead(kFifo* Fifo, void* Data, int Size)
 {
     system_disable_irq();
 
@@ -669,16 +690,49 @@ bool FifoRead(kFifo* Fifo, void* Data, int Size, eFifoRead e_Read)
         uint8_t* Pointer = Fifo->Buffer + Fifo->ReadIdx * Fifo->ElemSize;
         memcpy(Data, Pointer, Size);
 
-        if (e_Read == FIFO_ReadNext)
-        {
-            Fifo->ReadIdx = (Fifo->ReadIdx + 1) % Fifo->MaxCount;
-            Fifo->Count --;
-            Fifo->IsFull  = false;
-            Fifo->IsEmpty = Fifo->Count == 0;
-        }
+        Fifo->ReadIdx = (Fifo->ReadIdx + 1) % Fifo->MaxCount;
+        Fifo->Count --;
+        Fifo->IsFull  = false;
+        Fifo->IsEmpty = Fifo->Count == 0;
     }
 
     system_enable_irq();
     return Success;
 }
 
+// Copy as many ElmüSoft frames as possible from the FIFO directly into Dest.
+// Each element starts with a kHeader, only Header.size bytes are copied.
+// Stops when the FIFO is empty, MaxFrames is reached or the next frame does not fit into MaxBytes.
+// Returns the count of frames and the count of bytes copied.
+// Interrupts are disabled only for one frame at a time, because the USB interrupt may write into the same FIFO.
+int FifoReadBlob(kFifo* Fifo, uint8_t* Dest, int MaxBytes, int MaxFrames, int* BytesCopied)
+{
+    int Frames = 0;
+    int Bytes  = 0;
+    while (true)
+    {
+        system_disable_irq();
+        if (Fifo->IsEmpty || Frames >= MaxFrames)
+            break;
+
+        uint8_t* Pointer = Fifo->Buffer + Fifo->ReadIdx * Fifo->ElemSize;
+        int      Size    = ((kHeader*)Pointer)->size;
+
+        // Stop at an invalid size. If it is the first frame, the caller sends it alone with FifoRead().
+        if (Size < (int)sizeof(kHeader) || Size > Fifo->ElemSize || Bytes + Size >= MaxBytes)
+            break;
+
+        memcpy(Dest + Bytes, Pointer, Size);
+        Fifo->ReadIdx = (Fifo->ReadIdx + 1) % Fifo->MaxCount;
+        Fifo->Count --;
+        Fifo->IsFull  = false;
+        Fifo->IsEmpty = Fifo->Count == 0;
+
+        system_enable_irq();
+        Bytes  += Size;
+        Frames ++;
+    }
+    system_enable_irq();
+    *BytesCopied = Bytes;
+    return Frames;
+}

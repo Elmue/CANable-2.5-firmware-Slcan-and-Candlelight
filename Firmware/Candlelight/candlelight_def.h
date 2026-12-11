@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "../common.h"
+
 // ==============================================================================
 
 // Command sent from the host application in a SETUP request
@@ -78,7 +80,7 @@ typedef enum // transferred as 32 bit
     // Send a hardware timestamp with each Rx packet and Tx echo.
     // Deprecated: creates more USB traffic overhead on a slow Full speed USB device.
     // Timestamps should be created in the host application at packet reception.
-    // See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps in Windows.
+    // See C++, C# and Python sample applications how to generate precise timestamps in Windows.
     GS_DevFlagTimestamp               = 0x00010, // bit 4
     
     // blink the LEDs to distinguish between multiple connected devices
@@ -471,7 +473,7 @@ typedef struct  // Legacy (size = 80 byte)
 // If you additionally set ELM_DevFlagSendUsbBlobs the USB transfer speed will be optimized to the maximum that is possible.
 // The new firmware enables double buffering for USB OUT endpoints for the highest transfer that the hardware allows.
 // The new ElmüSoft protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
-// See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
+// See C++, C# and Python sample applications how to generate precise timestamps using the performance counter in the CPU.
 // A new error reporting has been implemented that sends bus errors (passive, bus off, error counters) in an efficient way to the host.
 // For more details see https://netcult.ch/elmue/CANable Firmware Update
 // ---------------------------------------------------------------------------------
@@ -535,56 +537,15 @@ typedef struct
 
 // -----------------------------------------
 
-// 16 bit = 65536 possible operations
-typedef enum // 16 bit
-{
-    PINOP_Reset = 0,    // Set pin to Low  
-    PINOP_Set,          // Set pin to High 
-    PINOP_Tristate,     // Set pin into tri-state mode.
-    PINOP_PullDown,     // Enable a pull down resistor.
-    PINOP_PullUp,       // Enable a pull up resistor.
-    PINOP_Disable,      // Disable pin (used for pin BOOT0 in the Option Bytes)
-    PINOP_Enable,       // Enable  pin 
-//  PINOP_xxxx          // future expansions are easily possible
-} ePinOperation;
-
-// This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
-// In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
-// But it would be completely wrong to allow the user to set *ANY* pin here like Pin 15 of GPIO port B.
-// Many pins have special functions and changing them may result in a crash.
-// If you add pins to be controlled here, make sure that only valid values are accepted.
-// For example if you have a board with more LEDs than usual a new Pin ID could be PINID_LED_ERROR.
-// As the pins depend on the board, the final pins will have to be defined in settings.h under #if defined(BoardName) ...
-// and here only an ID is defined that is forwarded to the destination pin and port defined in settings.h
-// Currently only disabling pin BOOT0 is implemented.
-typedef enum // 16 bit
-{
-    PINID_BOOT0 = 1,    // the pin BOOT0 can be disabled in the Option Bytes
-//  PINID_xxxx          // future expansions are easily possible
-} ePinID;
-
 // ELM_ReqSetPinStatus
 typedef struct
 {
-    uint16_t  Operation; // ePinOperation
-    uint16_t  PinID;     // ePinID
+    uint16_t  Operation; // ePinOperation (defined in common.h)
+    uint16_t  PinID;     // ePinID        (defined in common.h)
     uint32_t  Reserved1;
     uint32_t  Reserved2;
 } __packed __aligned(1) kPinStatus;
 
-// -------------------
-
-// ELM_ReqGetPinStatus (bit flags)
-// The USB protocol does not allow to receive OUT data bytes from the host and return in the same SETUP request IN data bytes to the host.
-// So we cannot receive the desired pin ID from the host and return the pin status in the data bytes.
-// Therefore this command must receive the requested Pin ID in the SETUP packet in wValue (16 bit).
-// Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
-typedef enum // 16 bit
-{
-    PINST_High    = 0x0001,  // the pin is currently High.    If this bit is not set it is Low.
-    PINST_Enabled = 0x0002,  // the pin is currently Enabled. If this bit is not set it is Disabled.
-//  PINST_xxxx               // future expansions are easily possible    
-} ePinStatus;
 
 // -----------------------------------------------------------------------------------------------
 
@@ -680,7 +641,7 @@ typedef struct
 } __packed __aligned(1) kBusloadElmue;
 
 // these frames are sent to the host over USB
-typedef union 
+typedef union // size = 80 bytes
 {
     kHostFrameLegacy Legacy;
     kHeader          Header;

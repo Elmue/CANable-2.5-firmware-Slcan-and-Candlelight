@@ -40,7 +40,7 @@ using namespace CANable;
 // Adapt this to the latest available CANable 2.5 firmware version.
 // It shows an error to upload the latest firmware to the adapter.
 // The version number is BCD encoded (0x251218 = 18.dec.2025)
-#define MIN_FIRMWARE      0x261203
+#define MIN_FIRMWARE      0x261210
 // must be equal to CAN_QUEUE_SIZE in buffer.h in the firmware
 #define CAN_QUEUE_SIZE    64
 
@@ -80,6 +80,8 @@ uint32_t Candlelight::Open(kUsbDevice* pk_Device)
     
     mu8_TxEchoMarker    = 0; 
     mu8_RxEchoMarker    = 0;
+    mu64_LastTxTick     = 0;
+    mu64_RxEchoTick     = 0;
     ms64_McuRollOver    = 0;
     ms64_LastMcuStamp   = 0;
     ms64_TimestampStart = 0;
@@ -374,10 +376,11 @@ uint32_t Candlelight::Reset()
 // ======================================= Send ========================================
 
 // Calculates the count of free FIFO slots in the firmware Tx FIFO.
-// First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots()
-// and only if enough free slots are availabe call SendPacketBlob() to avoid running into a Tx buffer overflow.
-// ATTENTION: Use this function with care. It works as long as the other side acknowledges all packets.
-// In case of a Bus Passive state it may always return Available = 0.
+// First call ReceiveData() to update mu8_RxEchoMarker, then CalculateTxFifoFreeSlots() and only
+// if enough free slots are availabe call SendPacket() / SendPacketBlob() to avoid running into a Tx buffer overflow.
+// If you do not follow these rules, this function will not work correctly!
+// In case of a Bus Passive or Bus Off state no echo markers will be received.
+// This case is detected here and a timeout error is returned and all markers are reset.
 uint32_t Candlelight::CalculateTxFifoFreeSlots(int* ps32_Available)
 {
     if (!mb_InitDone || !mb_Started || !mb_EnableTxEcho)
@@ -398,6 +401,23 @@ uint32_t Candlelight::CalculateTxFifoFreeSlots(int* ps32_Available)
         s32_UsedSlots = mu8_TxEchoMarker - mu8_RxEchoMarker;
 
     *ps32_Available = CAN_QUEUE_SIZE - s32_UsedSlots;
+
+    // Detect a timeout (an echo did not arrive within 2 seconds)
+    if (s32_UsedSlots > 0 && mu64_LastTxTick > 0)
+    {
+        // mu64_RxEchoTick is zero if the adapter is completely blocked, no echo received at all -> use the last Tx tick.
+        uint64_t u64_LastTick = (mu64_RxEchoTick > 0) ? mu64_RxEchoTick : mu64_LastTxTick;
+
+        if ((int64_t)(cUtils::GetTickMilli() - u64_LastTick) > 2000)
+        {
+            mu64_RxEchoTick  = 0;
+            mu64_LastTxTick  = 0;
+            mu8_RxEchoMarker = 0;
+            mu8_TxEchoMarker = 0;
+            memset(&mk_EchoPackets, 0, sizeof(mk_EchoPackets));
+            return ERR_TIMEOUT;
+        }
+    }
     return NO_ERROR;
 }
 
@@ -455,6 +475,8 @@ uint32_t Candlelight::SendPacketBlob(kCanPacket* pk_Packets, int s32_Count, int6
     // If the packets have not been sent --> restore the Tx marker
     if (u32_Error)
         mu8_TxEchoMarker = u8_LastMarker;
+    else
+        mu64_LastTxTick = cUtils::GetTickMilli();
 
     return u32_Error;
 }
@@ -484,6 +506,8 @@ uint32_t Candlelight::SendPacket(kCanPacket* pk_Packet, int64_t* ps64_OsTimestam
     // If the packet has not been sent --> restore the Tx marker
     if (u32_Error)
         mu8_TxEchoMarker = u8_LastMarker;
+    else
+        mu64_LastTxTick = cUtils::GetTickMilli();
 
     return u32_Error;
 }
@@ -631,7 +655,10 @@ uint32_t Candlelight::ReceiveData(uint32_t u32_Timeout, kHeader** ppk_Header, in
     mu32_BlobOffset += pk_Header->size;
 
     if (pk_Header->msg_type == MSG_TxEcho)
+    {
         mu8_RxEchoMarker = ((kTxEchoElmue*)pk_Header)->marker;
+        mu64_RxEchoTick  = cUtils::GetTickMilli();
+    }
 
     *ppk_Header       = pk_Header;
     *ps64_RxTimestamp = mk_UsbInPacket.ms64_OsTimestamp;
@@ -702,28 +729,49 @@ uint32_t Candlelight::EnableBusLoadReport(uint8_t u8_Interval)
 // The pin is automatically enabled when entering DFU mode with EnterDfuMode()
 uint32_t Candlelight::DisableBootPin()
 {
-    if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
-        return ERR_OPERATION_INVALID;
-
-    kPinStatus k_PinStatus = {};
-    k_PinStatus.Operation  = PINOP_Disable;
-    k_PinStatus.PinID      = PINID_BOOT0;
-    return CtrlTransfer(DIR_Out, ELM_ReqSetPinStatus, mu8_Channel, &k_PinStatus, sizeof(k_PinStatus));
+    return WritePin(PINID_BOOT0, PINOP_Disable);
 }
 
 // Read the detailed documentation about pin BOOT0 on https://netcult.ch/elmue/CANable%20Firmware%20Update
 uint32_t Candlelight::IsBootPinEnabled(bool* pb_Enabled)
+{
+    ePinStatus e_Status;
+    uint32_t u32_Error = ReadPin(PINID_BOOT0, &e_Status);
+    *pb_Enabled = (e_Status & PINST_Enabled) > 0;
+    return u32_Error;
+}
+
+// Here you can configure the mode and set the status of a digital GPIO pin.
+// If a pin is in use for a LED, CAN bus,... you get error FBK_InvalidParameter.
+// If a pin does not exist in a chip package you get no error and nothing happens.
+// USB, Reset, Oscillator pins are not GPIO pins and cannot be modified.
+// A pin must be configured before you can read the status.
+// ATTENTION: Output pins are not shortcut resistant!
+uint32_t Candlelight::WritePin(ePinID e_PinID, ePinOperation e_Operation)
+{
+    if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
+        return ERR_OPERATION_INVALID;
+
+    kPinStatus k_PinStatus = {};
+    k_PinStatus.PinID      = e_PinID;
+    k_PinStatus.Operation  = e_Operation;
+    return CtrlTransfer(DIR_Out, ELM_ReqSetPinStatus, mu8_Channel, &k_PinStatus, sizeof(k_PinStatus));
+}
+
+// Here you can read the status (High / Low) of digital GPIO pin.
+// The GPIO pin must be configured with WritePin() as Input or Output before you can read the status.
+uint32_t Candlelight::ReadPin(ePinID e_PinID, ePinStatus* pe_Status)
 {
     if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)
         return ERR_OPERATION_INVALID;
 
     // The requested pin ID must be transmitted in SETUP.wValue because a USB IN request cannot otherwise transmit parameters to the firmware.
     uint16_t u16_PinStatus;
-    uint32_t u32_Error = CtrlTransfer(DIR_In, ELM_ReqGetPinStatus, PINID_BOOT0, &u16_PinStatus, sizeof(u16_PinStatus));
+    uint32_t u32_Error = CtrlTransfer(DIR_In, ELM_ReqGetPinStatus, e_PinID, &u16_PinStatus, sizeof(u16_PinStatus));
     if (u32_Error)
         return u32_Error;
 
-    *pb_Enabled = (u16_PinStatus & PINST_Enabled) > 0;
+    *pe_Status = (ePinStatus)u16_PinStatus;
     return NO_ERROR;
 }
 

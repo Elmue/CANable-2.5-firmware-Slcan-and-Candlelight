@@ -17,7 +17,7 @@
 // This version defines which Slcan commands are available.
 // The first version was 100. See manual for version history.
 // (Candlelight does not need a version number because it returns the supported features as bit flags)
-#define SLCAN_VERSION          106
+#define SLCAN_VERSION          107
 
 // If this is != 0 all baudrates will be printed to verify all CAN_NOM_BITTIMING_xxx and CAN_DATA_BITTIMING_xxx
 #define VERIFY_ALL_BAUDRATES   0
@@ -96,6 +96,7 @@ eFeedback control_parse_str    (uint8_t channel, char buf[], int len);
 eFeedback control_host_filter  (uint8_t channel, char buf[]);
 eFeedback control_bridge_filter(uint8_t channel, char buf[], bool enable);
 eFeedback control_parse_flash  (uint8_t channel, char buf[]);
+eFeedback control_parse_gpio   (uint8_t channel, char buf[]);
 eFeedback control_set_baudrate (uint8_t channel, bool set_data, char baud_chr);
 
 // ==================================================================================================================
@@ -110,54 +111,67 @@ void control_init()
     }
 }
 
-void control_parse_command(char* buf, int len)
-{
-    // IMPORTANT: Terminate the command string with zero
-    buf[len] = 0;
-
+// if overflow == true --> the host has sent a too long command --> send error response
+void control_parse_command(char* buf, int len, bool overflow)
+{   
     uint8_t channel = 0;
-    switch (buf[0])
+    if (len > 0)
     {
+        switch (buf[0])
+        {
 #if CHANNEL_COUNT > 1
-        case '&': channel = 1; buf ++; len --; break;
+            case '&': channel = 1; buf ++; len --; break;
 #endif
 #if CHANNEL_COUNT > 2
-        case '$': channel = 2; buf ++; len --; break;
+            case '$': channel = 2; buf ++; len --; break;
 #endif
+        }
     }
 
-    // Execute Slcan command
-    eFeedback e_Ret = control_parse_str(channel, buf, len);
-    
-    // Send feedback
-    switch (e_Ret)
+    eFeedback e_Ret;
+    if (overflow) // Command longer than max MTU size
     {
-        case FBK_RetString: // response has already been written with buf_enqueue_cdc()
-            break;
-            
-        case FBK_Success:
-            if (GLB_UserFlags[channel] & USR_Feedback)
-                buf_enqueue_cdc(channel, "#\r", 2); // Advanced mode: return "#\r" for success
-            else
-                buf_enqueue_cdc(channel, "\r", 1);  // Legacy Mode: return <CR> character for success
-            break;
-            
-        default: // several errors
-            if (GLB_UserFlags[channel] & USR_Feedback)
-            {
-                char s8_Error[3] = { '#', e_Ret, '\r' }; // Advanced mode: return "#4\r" for error 4 (FBK_AdapterMustBeClosed)
-                buf_enqueue_cdc(channel, s8_Error, 3);
-            }
-            else 
-                buf_enqueue_cdc(channel, "\x07", 1);     // Legacy Mode: return <BEL> character for error
-            break;
+        e_Ret = FBK_InvalidCommand;
     }
+    else
+    {
+        // Execute Slcan command
+        e_Ret = control_parse_str(channel, buf, len);
+        
+        // Send positive response
+        switch (e_Ret)
+        {
+            case FBK_RetString: // response has already been written with buf_enqueue_cdc()
+                return;
+                
+            case FBK_Success:
+                if (GLB_UserFlags[channel] & USR_Feedback)
+                    buf_enqueue_cdc(channel, "#\r", 2); // Advanced mode: return "#\r" for success
+                else
+                    buf_enqueue_cdc(channel, "\r", 1);  // Legacy Mode: return <CR> character for success
+                return;
+            default:
+                break;
+        }
+    }
+
+    // Send error response
+    if (GLB_UserFlags[channel] & USR_Feedback)
+    {
+        char s8_Error[3] = { '#', e_Ret, '\r' }; // Advanced mode: return "#4\r" for error FBK_AdapterMustBeClosed
+        buf_enqueue_cdc(channel, s8_Error, 3);
+    }
+    else 
+        buf_enqueue_cdc(channel, "\x07", 1);     // Legacy Mode: return <BEL> character for error
 }
 
 // Parse an incoming slcan command from the USB CDC port.
 // The termination '\r' has already been removed.
 eFeedback control_parse_str(uint8_t channel, char buf[], int len)
 {
+    // IMPORTANT: Terminate the command string with zero
+    buf[len] = 0;
+    
     // Flash the Rx LED very shortly if bus is closed
     // ATTENTION: If the bus is closed the Tx LED is on, so this is not the same as Rx flashing with bus open.
     if (!can_is_open(channel))
@@ -438,14 +452,14 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
             // The response will be received by the host because the bootloader is started with a delay of 300 ms.
             if (strcmp(buf, "*DFU") == 0)
                 return dfu_switch_to_bootloader(); // closes adapter
-
+            
             // Set register OPTR, bit nSWBOOT0 = 0 --> Disable processor pin BOOT0 --> always boot into main flash memory
             // Read https://netcult.ch/elmue/CANable Firmware Update
             // Enabling the pin needs not to be implemented here.
             // The pin is automatically enabled when entering DFU mode in dfu_switch_to_bootloader()
             if (strcmp(buf, "*Boot0:Off") == 0)
                 return system_set_option_bytes(OPT_BOOT0_Disable);
-
+            
             // return if the pin BOOT0 is enabled or disabled
             if (strcmp(buf, "*Boot0:?") == 0)
             {
@@ -453,11 +467,14 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
                 eOptionStatus status = system_is_option_enabled(OPT_BOOT0_Enable);
                 if (status == Option_Unavailable)
                     return FBK_UnsupportedFeature;
-                
+                               
                 char* resp = (status == Option_Active) ? "+1\r" : "+0\r";
                 buf_enqueue_cdc(channel, resp, 3);
                 return FBK_RetString;
             }
+
+            if (strncmp(buf, "*Pin", 4) == 0)
+                return control_parse_gpio(channel, buf);
 
             if (strncmp(buf, "*Flash:", 7) == 0)
                 return control_parse_flash(channel, buf);
@@ -561,11 +578,11 @@ eFeedback control_parse_str(uint8_t channel, char buf[], int len)
     {
         int8_t byte_count = utils_dlc_to_byte_count(dlc_code);
         // Parse data bytes
-        for (uint8_t i = 0; i < byte_count && parse_loc < len; i++)
+        for (uint8_t i = 0; i < byte_count; i++)
         {
             uint32_t byte_val;
             if (!utils_parse_hex_value(buf, &parse_loc, 2, &byte_val))
-                return FBK_InvalidParameter;
+                return FBK_InvalidParameter; // invalid hex digit or terminating zero reached
 
             tx_data[i] = byte_val;
         }
@@ -800,6 +817,50 @@ eFeedback control_parse_flash(uint8_t channel, char buf[])
     }
 }
 
+// buf = "*PinB6:0"  --> configure GPIO pin PB6  = Output, Push/Pull, Set status = Low
+// buf = "*PinC11:1" --> configure GPIO pin PC11 = Output, Push/Pull, Set status = High
+// buf = "*PinE2:D"  --> configure GPIO pin PE2  = Input, pull Down resistor
+// buf = "*PinA9:U"  --> configure GPIO pin PA9  = Input, pull Up   resistor
+// buf = "*PinD14:N" --> configure GPIO pin PD14 = Input, No resistor
+// buf = "*PinB8:?"  --> read      GPIO pin PB8 status (High/Low)
+eFeedback control_parse_gpio(uint8_t channel, char buf[])
+{
+    int pos = 4;
+    char port = buf[pos++];
+    if (port < 'A' || port > 'G')
+        return FBK_InvalidParameter;
+    
+    uint32_t pin;
+    if (!utils_parse_next_decimal(buf, &pos, ':', &pin))
+        return FBK_InvalidParameter;
+    
+    // PINID_A_0 = 0x10
+    ePinID e_Pin = ((port - 'A' + 1) << 4) | pin;    
+    
+    ePinOperation e_Operation;
+    switch (buf[pos])
+    {
+        case '?':
+        {
+            ePinStatus e_Status;
+            eFeedback e_Error = system_get_pin_status(e_Pin, &e_Status);
+            if (e_Error != FBK_Success)
+                return e_Error;
+            
+            char* resp = (e_Status & PINST_High) ? "+1\r" : "+0\r";
+            buf_enqueue_cdc(channel, resp, 3);
+            return FBK_RetString;
+        }
+        case '0': e_Operation = PINOP_OutLow;     break;
+        case '1': e_Operation = PINOP_OutHigh;    break;
+        case 'U': e_Operation = PINOP_InPullUp;   break;
+        case 'D': e_Operation = PINOP_InPullDown; break;
+        case 'N': e_Operation = PINOP_InNoPull;   break;
+        default:  return FBK_InvalidParameter;
+    }
+    return system_set_pin_status(e_Pin, e_Operation);
+}
+
 // This function is called approx 100 times in one millisecond from can_process()
 // if the error state has changed, report it every 100 ms
 // if the error state did not change, report the same state only every 3000 ms.
@@ -807,8 +868,8 @@ void control_report_errors(uint8_t channel, uint32_t tick_now)
 {
     if (!error_is_report_due(channel, tick_now))
         return;
-
-    // get errors that are still present after the last error_clear()
+    
+    // get active errors
     kCanErrorState* state = error_get_state(channel);
 
     // Bus status and last protocol error (FDCAN_PROTOCOL_ERROR_ACK) have few values --> pack both into one byte
@@ -817,7 +878,10 @@ void control_report_errors(uint8_t channel, uint32_t tick_now)
                                             (uint8_t)state->app_flags,
                                             (uint8_t)state->tx_err_count,
                                             (uint8_t)state->rx_err_count);
-    buf_enqueue_cdc(channel, tempbuf, 10);
+
+    if (!buf_enqueue_cdc(channel, tempbuf, 10))
+        return; // Buffer full --> do not yet clear errors!
+    
     error_clear(channel);
 }
 

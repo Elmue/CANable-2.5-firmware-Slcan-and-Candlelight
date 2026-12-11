@@ -16,11 +16,12 @@
 extern eUserFlags GLB_UserFlags[CHANNEL_COUNT];
 
 // ----- Member
-cdc_tx_buf   buf_cdc_tx = {0};
-cdc_rx_buf   buf_cdc_rx = {0};
-can_tx_buf   buf_can_tx[CHANNEL_COUNT] = {0};
-char         slcan_str[SLCAN_MTU];
-uint8_t      slcan_str_index = 0;
+cdc_tx_buf  buf_cdc_tx = {0};
+cdc_rx_buf  buf_cdc_rx = {0};
+can_tx_buf  buf_can_tx[CHANNEL_COUNT] = {0};
+char        slcan_cmd [SLCAN_MTU + 1];  // add terminating zero
+uint8_t     slcan_cmd_len = 0;
+bool        report_overflow = true;
 
 // ----- Private Methods
 int32_t buf_frame_to_ascii(uint8_t *buf, bool b_TX, FDCAN_RxHeaderTypeDef* rx_header, uint8_t* frame_data);
@@ -28,6 +29,11 @@ int32_t buf_frame_to_ascii(uint8_t *buf, bool b_TX, FDCAN_RxHeaderTypeDef* rx_he
 void buf_init()
 {
     buf_cdc_tx.head = 1;
+}
+
+void buf_drop_can_packets(uint8_t channel)
+{
+    buf_clear_fifos(channel, true, false);
 }
 
 void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
@@ -39,43 +45,64 @@ void buf_clear_fifos(uint8_t channel, bool clear_can, bool clear_host)
     txbuf->full = false;
 }
 
+// Receive the next USB OUT transfer into data[head] if a free buffer exists.
+// Otherwise the endpoint NAKs and the host waits until buf_process() has freed a buffer.
+// Called from the USB interrupt or with interrupts disabled.
+void buf_cdc_rx_next()
+{
+    if (buf_cdc_rx.receiving || (buf_cdc_rx.head + 1) % BUF_CDC_RX_NUM_BUFS == buf_cdc_rx.tail)
+        return;
+
+    buf_cdc_rx.receiving = true;
+    USBD_CDC_SetRxBuffer((uint8_t *)buf_cdc_rx.data[buf_cdc_rx.head]);
+    USBD_CDC_ReceivePacket();
+}
+
 // This function is called approx 100 times in one millisecond from the main loop
 void buf_process(uint8_t channel, uint32_t tick_now)
 {
-    // disable interrupts because buf_cdc_rx.head is modified in the interrupt callback CDC_Receive_FS()
-    system_disable_irq();
-    uint32_t tmp_head = buf_cdc_rx.head;
-    system_enable_irq();
+    // ------ Receive CDC data from host (USB OUT) -----
     
-    if (buf_cdc_rx.tail != tmp_head)
-    {
-        // Fill up slcan_str until a carriage return is found, then parse the command
-        for (uint32_t i = 0; i < buf_cdc_rx.msglen[buf_cdc_rx.tail]; i++)
-	    {
-            if (buf_cdc_rx.data[buf_cdc_rx.tail][i] == '\r')
-            {
-                control_parse_command(slcan_str, slcan_str_index);
-                slcan_str_index = 0;
-            }
-            else
-            {
-                // Check for overflow of buffer
-                if (slcan_str_index >= SLCAN_MTU)
-                {
-                    error_assert(channel, APP_UsbInOverflow, false);
-                    slcan_str_index = 0;
-                }
-                slcan_str[slcan_str_index++] = buf_cdc_rx.data[buf_cdc_rx.tail][i];
-            }
-        }
+    // The buffer that is currently being received is parsed already before the transfer completes,
+    // because the host does not terminate a transfer that is a multiple of 64 bytes (Linux cdc_acm sends no ZLP).
+    system_disable_irq();
+    uint32_t rx_tail   = buf_cdc_rx.tail;
+    bool     committed = rx_tail != buf_cdc_rx.head;
+    uint32_t rx_avail  = committed ? buf_cdc_rx.msglen[rx_tail] : (buf_cdc_rx.receiving ? USBD_CDC_GetRxCount() : 0);
+    system_enable_irq();
 
-        // Move on to next buffer
+    // Max 64 characters per call, so the main loop stays fast enough to refill the CAN Tx FIFO in time.
+    uint32_t rx_end = MIN(rx_avail, buf_cdc_rx.pos + 64);
+    for (; buf_cdc_rx.pos < rx_end; buf_cdc_rx.pos ++)
+    {
+        char chr = buf_cdc_rx.data[rx_tail][buf_cdc_rx.pos];
+        if (chr == '\r')
+        {
+            // parse the command copied to slcan_cmd
+            control_parse_command(slcan_cmd, slcan_cmd_len, slcan_cmd_len > SLCAN_MTU);
+            slcan_cmd_len = 0;
+            continue;
+        }
+        
+        // load slcan_cmd with next command until carriage return
+        if (slcan_cmd_len <= SLCAN_MTU)
+            slcan_cmd[slcan_cmd_len] = chr;
+
+        slcan_cmd_len ++;
+    }
+
+    // Move on to next buffer and receive again if the endpoint was stopped because all buffers were full.
+    if (committed && buf_cdc_rx.pos >= rx_avail)
+    {
         system_disable_irq();
-        buf_cdc_rx.tail = (buf_cdc_rx.tail + 1) % BUF_CDC_RX_NUM_BUFS;
+        buf_cdc_rx.tail = (rx_tail + 1) % BUF_CDC_RX_NUM_BUFS;
+        buf_cdc_rx.pos  = 0;
+        buf_cdc_rx_next();
         system_enable_irq();
     }
 
-    // Process CDC transmit buffer
+    // ------ Send CDC data to host (USB IN) -----
+    
     uint32_t new_head = (buf_cdc_tx.head + 1) % BUF_CDC_TX_NUM_BUFS;
     if (new_head != buf_cdc_tx.tail)
     {
@@ -83,6 +110,7 @@ void buf_process(uint8_t channel, uint32_t tick_now)
         {
             buf_cdc_tx.head = new_head;
             buf_cdc_tx.msglen[new_head] = 0;
+            report_overflow = true;
         }
     }
     
@@ -97,7 +125,7 @@ void buf_process(uint8_t channel, uint32_t tick_now)
     }
     system_enable_irq();
     
-    // ------ Process can transmit buffer
+    // ------ Process CAN transmit buffer (send CAN packets) -----
     
     can_tx_buf* txbuf = &buf_can_tx[channel];
     while ((txbuf->send != txbuf->head || txbuf->full) && can_is_tx_fifo_free(channel))
@@ -118,12 +146,18 @@ void buf_process(uint8_t channel, uint32_t tick_now)
 }
 
 // Enqueue data for transmission over USB CDC to host 
-void buf_enqueue_cdc(uint8_t channel, char* buf, uint16_t len)
+bool buf_enqueue_cdc(uint8_t channel, char* buf, uint16_t len)
 {
-    if (BUF_CDC_TX_BUF_SIZE - len < buf_cdc_tx.msglen[buf_cdc_tx.head] + 1) // +1 for channel identidier
+    // +1 for channel identidier that is added below   
+    bool has_space = buf_cdc_tx.msglen[buf_cdc_tx.head] + len + 1 < BUF_CDC_TX_BUF_SIZE;
+    if (!has_space) 
     {
-        error_assert(channel, APP_UsbInOverflow, false); // The data does not fit in the buffer
-        return;
+        if (report_overflow)
+        {
+            report_overflow = false; // otherwise the error is reported multiple times
+            error_assert(channel, APP_UsbInOverflow, true); // CAN traffic is faster than USB transfer -> report once immediately
+        }
+        return false;
     }
 
     char* cdc_data = &buf_cdc_tx.data[buf_cdc_tx.head][buf_cdc_tx.msglen[buf_cdc_tx.head]];
@@ -141,6 +175,7 @@ void buf_enqueue_cdc(uint8_t channel, char* buf, uint16_t len)
     // copy data
     memcpy(cdc_data, buf, len);
     buf_cdc_tx.msglen[buf_cdc_tx.head] += len;
+    return true;
 }
 
 // ================================= To CAN ======================================
@@ -155,7 +190,7 @@ eFeedback buf_store_tx_packet(uint8_t channel, FDCAN_TxHeaderTypeDef* tx_header,
     can_tx_buf* txbuf = &buf_can_tx[channel];
     if (txbuf->full)
     {
-        error_assert(channel, APP_CanTxOverflow, false);
+        error_assert(channel, APP_CanTxOverflow, true);
         return FBK_TxBufferFull;
     }
     

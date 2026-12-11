@@ -27,5 +27,6 @@ void led_process(uint8_t channel, uint32_t tick_now);
 void led_blink_identify(uint8_t channel, bool blink_on);
 void led_flash_TX(uint8_t channel);
 void led_flash_RX(uint8_t channel);
+bool led_is_pin_used(GPIO_TypeDef* gpio_port, uint16_t gpio_pin);
 
 

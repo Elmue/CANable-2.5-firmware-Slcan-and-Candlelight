@@ -430,9 +430,14 @@ void SendFastTxPackets()
     // Read the comment of CalculateTxFifoFreeSlots()
     int s32_Available;
     uint32_t u32_Error = gi_Candle.CalculateTxFifoFreeSlots(&s32_Available);
-    if (u32_Error)
+    if (u32_Error == ERR_OPERATION_INVALID)
     {
-        OsLibrary::PrintConsole(RED, "Tx Echo must be enabled\n");
+        OsLibrary::PrintConsole(RED, "Tx Echo must be enabled.\n");
+        return;
+    }
+    if (u32_Error == ERR_TIMEOUT)
+    {
+        OsLibrary::PrintConsole(RED, "Timeout: No echo received for sent CAN packets.\n");
         return;
     }
 

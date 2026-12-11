@@ -104,7 +104,7 @@ string cUtils::MapLookup(unordered_map<string, string>& i_Map, string& s_Key)
 
 // ------------------------------------------------
 
-// replacement for Windows GetTickCount() --> return time counter in milliseconds
+// 64 bit tick counter with millisecond resolution
 uint64_t cUtils::GetTickMilli()
 {
     return (uint64_t)clock() * 1000 / CLOCKS_PER_SEC;

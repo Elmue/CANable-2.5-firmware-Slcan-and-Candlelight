@@ -26,8 +26,8 @@ extern "C" {
 #include  "usb_ioreq.h"
 
 #define CDC_IN_EP                                   0x81U  /* EP1 IN  for Rx data */
-#define CDC_OUT_EP                                  0x01U  /* EP1 OUT for Tx data */
-#define CDC_NOTI_EP                                 0x82U  /* EP2 IN  for notification events */
+#define CDC_OUT_EP                                  0x02U  /* EP2 OUT for Tx data (double buffering needs its own endpoint number) */
+#define CDC_NOTI_EP                                 0x83U  /* EP3 IN  for notification events */
 
 #ifndef CDC_HS_BINTERVAL
     #define CDC_HS_BINTERVAL                        0x10U // 16 ms interrupt IN packets
@@ -48,6 +48,7 @@ extern "C" {
 #define CDC_DATA_FS_MAX_PACKET_SIZE                 64U  // Endpoint IN & OUT Packet size for Full Speed
 #define CDC_DATA_HS_MAX_PACKET_SIZE                 64U  // Endpoint IN & OUT Packet size for High Speed
 #define CDC_NOTI_PACKET_SIZE                         8U  // Notification Endpoint Packet size 
+#define CDC_RX_XFER_SIZE                           512U  // One OUT transfer: up to 8 packets, ends earlier with a short packet
 
 #define USB_CDC_CONFIG_DESC_SIZE                    67U
 #define CDC_DATA_HS_IN_PACKET_SIZE                  CDC_DATA_HS_MAX_PACKET_SIZE // High Speed
@@ -101,6 +102,8 @@ USBD_CDC_HandleTypeDef;
 uint8_t  USBD_CDC_SetTxBuffer(uint8_t *pbuff, uint16_t length);
 uint8_t  USBD_CDC_SetRxBuffer(uint8_t *pbuff);
 uint8_t  USBD_CDC_ReceivePacket();
+uint32_t USBD_CDC_GetRxCount();
+void     USBD_CDC_PauseRx();
 uint8_t  USBD_CDC_TransmitPacket();
 
 bool               USBD_SetupStageRequest();

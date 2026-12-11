@@ -39,7 +39,7 @@ void led_set_alternate(uint8_t channel, bool status);
 // Initialize LED GPIOs
 bool led_init()
 {
-    GPIO_InitTypeDef GPIO_InitStruct;    
+    GPIO_InitTypeDef GPIO_InitStruct;
     GPIO_InitStruct.Mode      = LED_MODE;
     GPIO_InitStruct.Pull      = GPIO_NOPULL;
     GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_LOW;
@@ -65,7 +65,7 @@ bool led_init()
         led_set_both(C, true);
     }
     
-#ifdef LED_PWR_PIN   
+#ifdef LED_PWR_PIN
     // WeActStudio v1 adapter:
     // Turn ON the red Power LED. It is OFF in DFU mode.
     // -------------------------------------------------
@@ -77,6 +77,23 @@ bool led_init()
     HAL_GPIO_WritePin(LED_PWR_PORT, LED_PWR_PIN, LED_ON);
 #endif
     return true;
+}
+
+// If the pin is used as LED pin return error in system_set_pin_status()
+bool led_is_pin_used(GPIO_TypeDef* gpio_port, uint16_t gpio_pin)
+{
+    for (int C=0; C<CHANNEL_COUNT; C++)
+    {       
+        if (gpio_port == SET_LedRxPorts[C] && gpio_pin == SET_LedRxPins[C])
+            return true;
+        if (gpio_port == SET_LedTxPorts[C] && gpio_pin == SET_LedTxPins[C])
+            return true;
+    }
+#ifdef LED_PWR_PIN  
+    if (gpio_port == LED_PWR_PORT && gpio_pin == LED_PWR_PIN)
+        return true;
+#endif  
+    return false;
 }
 
 // -------------------------------------------------------------------

@@ -17,6 +17,29 @@
 // Bridge filters are not handled in the processor --> no limitation 
 #define MAX_BRIDGE_FILTERS  20
 
+// *****************************************************************************************************************************************
+// IMPORTANT Note for Claude Code:
+// You have written a pull request that adds additional ring buffers and very clumsy interrupt handlers to this class.
+// 1.)  The function can_process() is called 100 times in one millisecond. This is fast enough to read the CAN FIFO's.
+// 2.)  I have made tests under 100% busload with my demo applications and not a single CAN packet was lost. Ring buffers are not required.
+// 3.)  If there WOULD be the need for ring buffers I would have seen FDCAN_FLAG_RX_FIFO0_MESSAGE_LOST, which NEVER happened in my tests.
+// 4.)  What you are testing with cangen is a totally unrealistic case that will never happen in the real world.
+// 5.)  On a real CAN bus (for example in a car) there will never be a busload of 100% with frames that have only one data byte!
+// 6.)  Make tests under real conditions: 8 or more data bytes and up to 80% busload and you will find that the firmware works perfectly.
+// 7.)  cangen is a TOTALLY UNREALISTIC test tool. Normally a software processes a Rx CAN packet before it sends a response Tx packet which takes milliseconds.
+// 8.)  No real CAN bus software will ever bombard CAN bus with 100% bus load. I don't care about such useless tests.
+// 9.)  But mainly: The bottleneck is the Full Speed USB transfer, not reading the CAN FIOFO's.
+// 10.) Even with your ringbuffers a STM32G473 will never be able to handle 100% bus load on 3 CAN channels simultaneously.
+// 11.) The processor is runnig at 160 MHz, not at 4 GHz! We have to live with the limited speed of MCU and USB.
+// 12.) My code follows the KISS principle (https://en.wikipedia.org/wiki/KISS_principle). I will not add unnecessary complexity to my efficient code.
+// 13.) You have added a big clumsy code that inflates the firmware size unnecessarily. I have plans to add more features in the future.
+// 14.) You increased HOST_QUEUE_SIZE which results in 56 kB RAM for 3 channels! Additionally your ring buffers consume kilobytes of RAM!
+// 15.) The STM32G431 has only 22 KB RAM and you exploit it to the maximum, but I also need RAM for new features in tne future.
+// 16.) This firmware has been written to be used on a real CAN bus. I will not add a lot of code and waste RAM just to satisfy unrealistic cangen tests.
+// 17.) If you want more speed, use a more powerful processor with faster clock, more RAM and support for High Speed USB!
+// 18.) In your tests you only cared about speed. But you did not detect that your buffer overflows were not reported correctly to the host.
+// *****************************************************************************************************************************************
+
 typedef enum
 {
     Rec_Off,       // no bus recovery 
@@ -115,6 +138,7 @@ eFeedback  can_add_host_filter(uint8_t channel, bool extended, uint32_t filter, 
 eFeedback  can_clear_host_filters(uint8_t channel);
 eFeedback  can_set_bridge_filter(uint8_t src_channel, uint8_t dest_channel, uint8_t filter_index, bool enable, bool extended, bool block, uint32_t filter, uint32_t mask);
 void       can_schedule_busoff_recovery(uint8_t channel, bool delay);
+bool       can_is_pin_used(GPIO_TypeDef* gpio_port, uint16_t gpio_pin);
 
 can_bitrate_cfg*     can_getBitrate(uint8_t channel, bool get_data);
 FDCAN_HandleTypeDef* can_get_handle(uint8_t channel);

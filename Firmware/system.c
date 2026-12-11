@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "system.h"
 #include "can.h"
+#include "led.h"
 #include "control.h"
 
 // Linker symbol points to end of firmware (.text section)
@@ -17,7 +18,7 @@ TIM_HandleTypeDef timer2 = {0};
 
 // private functions
 bool system_init_timestamp();
-
+bool system_pin_to_gpio(ePinID e_Pin, GPIO_TypeDef** pgpio_port, uint16_t* pgpio_pin);
 
 // ===================================================================================================
 //                                             Setup Oszillators
@@ -169,10 +170,16 @@ bool system_init(void)
     // --------------------------------------------
     
     // Provide GPIO ports with clock, must be executed before calling HAL_GPIO_Init()
-    __HAL_RCC_GPIOA_CLK_ENABLE(); // Enable GPIO Port A used for LED's
-    __HAL_RCC_GPIOB_CLK_ENABLE(); // Enable GPIO Port B used for LED's + FDCAN
-    __HAL_RCC_GPIOC_CLK_ENABLE(); // GPIO Port C is currently not used
-    __HAL_RCC_GPIOF_CLK_ENABLE(); // GPIO Port F is currently not used   
+    // system_set_pin_status() may use any pin -> enable clock for all ports
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_GPIOE_CLK_ENABLE();
+    __HAL_RCC_GPIOF_CLK_ENABLE();
+#if defined(GPIOG)
+    __HAL_RCC_GPIOG_CLK_ENABLE();
+#endif    
 
     HAL_NVIC_SetPriority(SysTick_IRQn, 0, 0);
 
@@ -281,7 +288,6 @@ eOptionStatus system_is_option_enabled(eOptionBytes e_Option)
         case OPT_BOOT0_Enable:  return ((cur_values.USERConfig & FLASH_OPTR_nSWBOOT0_Msk) == OB_BOOT0_FROM_PIN) ? Option_Active : Option_Inactive;
         case OPT_BOOT0_Disable: return ((cur_values.USERConfig & FLASH_OPTR_nSWBOOT0_Msk) == OB_BOOT0_FROM_OB)  ? Option_Active : Option_Inactive;
     }
-
     return Option_Unavailable;
 }
 
@@ -494,4 +500,135 @@ eFeedback system_write_flash(uint32_t segment, uint8_t* buffer, uint16_t data_le
 
     HAL_FLASH_Lock();
     return FBK_Success;
+}
+
+// ===================================================================================================
+//                                         GPIO Pins / Boot Pin
+// ===================================================================================================
+
+eFeedback system_set_pin_status(ePinID e_Pin, ePinOperation e_Operation)
+{
+    // Enabling the BOOT0 pin needs not to be implemented here.
+    // The pin is automatically enabled when entering DFU mode in dfu_switch_to_bootloader()
+    if (e_Pin == PINID_BOOT0 && e_Operation == PINOP_Disable)
+    {
+        return system_set_option_bytes(OPT_BOOT0_Disable);
+    }
+    
+    // Set GPIO pin (for developer boards)
+    GPIO_TypeDef* gpio_port;
+    uint16_t      gpio_pin;
+    if (system_pin_to_gpio(e_Pin, &gpio_port, &gpio_pin))
+    {
+        if (led_is_pin_used(gpio_port, gpio_pin) ||
+            can_is_pin_used(gpio_port, gpio_pin))
+            return FBK_InvalidParameter; // the pin is used for a LED, CAN,... --> do not modify
+              
+        GPIO_InitTypeDef init_struct = {0}; // set defaults: Pull = GPIO_NOPULL, Alternate = 0
+        init_struct.Pin   = gpio_pin;        
+        init_struct.Speed = GPIO_SPEED_FREQ_LOW;
+        
+        GPIO_PinState pin_state = -1; // invalid
+        switch (e_Operation)
+        {
+            case PINOP_OutLow: // Set pin to output in push/pull mode and status = Low
+                init_struct.Mode = GPIO_MODE_OUTPUT_PP;
+                pin_state        = GPIO_PIN_RESET; // 0
+                break;
+            case PINOP_OutHigh: // Set pin to output in push/pull mode and status = High
+                init_struct.Mode = GPIO_MODE_OUTPUT_PP;
+                pin_state        = GPIO_PIN_SET; // 1
+                break;
+            case PINOP_InPullUp: // Set pin to input with pull Up resistor.
+                init_struct.Mode = GPIO_MODE_INPUT;
+                init_struct.Pull = GPIO_PULLUP; // 1                
+                break;
+            case PINOP_InPullDown: // Set pin to input with pull Down resistor.
+                init_struct.Mode = GPIO_MODE_INPUT;            
+                init_struct.Pull = GPIO_PULLDOWN; // 2
+                break;
+            case PINOP_InNoPull: // Set pin to input with no resistor (Tristate)
+                init_struct.Mode = GPIO_MODE_INPUT;
+                break;
+            default: 
+                return FBK_InvalidParameter;            
+        }
+        HAL_GPIO_Init(gpio_port, &init_struct);
+        
+        if (pin_state >= 0)
+            HAL_GPIO_WritePin(gpio_port, gpio_pin, pin_state);        
+        
+        return FBK_Success;
+    }
+    return FBK_InvalidParameter;
+}
+
+eFeedback system_get_pin_status(ePinID e_Pin, ePinStatus* e_Status)
+{   
+    if (e_Pin == PINID_BOOT0)
+    {
+        switch (system_is_option_enabled(OPT_BOOT0_Enable))
+        {
+            case Option_Unavailable: return FBK_UnsupportedFeature;
+            case Option_Active: *e_Status = PINST_Enabled; break;
+            default:            *e_Status = 0; break;
+        }
+        return FBK_Success;
+    }
+    
+    // get GPIO pin (for developer boards)
+    GPIO_TypeDef* gpio_port;
+    uint16_t      gpio_pin;
+    if (system_pin_to_gpio(e_Pin, &gpio_port, &gpio_pin))
+    {
+        switch (HAL_GPIO_ReadPin(gpio_port, gpio_pin))
+        {
+            case GPIO_PIN_SET: *e_Status = PINST_High; break;
+            default:           *e_Status = 0; break;
+        }
+        return FBK_Success;
+    }
+    return FBK_InvalidParameter;
+}
+
+// Load processor model specific values
+bool system_pin_to_gpio(ePinID e_Pin, GPIO_TypeDef** gpio_port, uint16_t* gpio_pin)
+{
+    // Load values defined in the HAL of the corresponding processor
+    switch (e_Pin & 0xF0)
+    {
+        case PINID_A_0: *gpio_port = GPIOA; break;
+        case PINID_B_0: *gpio_port = GPIOB; break;
+        case PINID_C_0: *gpio_port = GPIOC; break;
+        case PINID_D_0: *gpio_port = GPIOD; break;
+        case PINID_E_0: *gpio_port = GPIOE; break;
+        case PINID_F_0: *gpio_port = GPIOF; break;
+#if defined(GPIOG)
+        case PINID_G_0: *gpio_port = GPIOG; break; // only valid for G4 processors
+#endif
+        default: return false;
+    }
+    
+    // Load values defined in the HAL of the corresponding processor
+    switch (e_Pin & 0x0F)
+    {
+        case  0: *gpio_pin = GPIO_PIN_0;  break;
+        case  1: *gpio_pin = GPIO_PIN_1;  break;
+        case  2: *gpio_pin = GPIO_PIN_2;  break;
+        case  3: *gpio_pin = GPIO_PIN_3;  break;
+        case  4: *gpio_pin = GPIO_PIN_4;  break;
+        case  5: *gpio_pin = GPIO_PIN_5;  break;
+        case  6: *gpio_pin = GPIO_PIN_6;  break;
+        case  7: *gpio_pin = GPIO_PIN_7;  break;
+        case  8: *gpio_pin = GPIO_PIN_8;  break;
+        case  9: *gpio_pin = GPIO_PIN_9;  break;
+        case 10: *gpio_pin = GPIO_PIN_10; break;
+        case 11: *gpio_pin = GPIO_PIN_11; break;
+        case 12: *gpio_pin = GPIO_PIN_12; break;
+        case 13: *gpio_pin = GPIO_PIN_13; break;
+        case 14: *gpio_pin = GPIO_PIN_14; break;
+        case 15: *gpio_pin = GPIO_PIN_15; break;
+        default: return false;
+    }
+    return true;
 }

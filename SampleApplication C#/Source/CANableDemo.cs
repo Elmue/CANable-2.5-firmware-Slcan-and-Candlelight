@@ -468,6 +468,8 @@ class Program
         }
         catch (Exception Ex)
         {
+            if (s64_TxStamp == 0) s64_TxStamp = Utils.GetOsTimestamp();
+
             Print(ConsoleColor.Gray,  mi_Candle.FormatTimestamp(null, s64_TxStamp));
             Print(ConsoleColor.White, " Send");
             Print(ConsoleColor.Red,   " {0}\n", Ex.Message);

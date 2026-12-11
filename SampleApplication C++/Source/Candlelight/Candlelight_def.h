@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "Common.h"
+
 namespace CANable
 {
 
@@ -79,7 +81,7 @@ typedef enum // transferred as 32 bit
     // Send a hardware timestamp with each Rx packet and Tx echo.
     // Deprecated: creates more USB traffic overhead on a slow Full speed USB device.
     // Timestamps should be created in the host application at packet reception.
-    // See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps in Windows.
+    // See C++, C# and Python sample applications how to generate precise timestamps in Windows.
     GS_DevFlagTimestamp               = 0x00010, // bit 4
     
     // blink the LEDs to distinguish between multiple connected devices
@@ -153,54 +155,6 @@ typedef enum // transferred as 32 bit
     // To recover from Bus Off the host can send manually the command MKB_ReqRecoverBusOff.
     MKB_DevFlagManualRecover          = 0x40000, // bit 18
 } eDeviceFlags;
-
-// ==============================================================================
-// The following enums are used for Slcan and Candlelight
-
-typedef enum // sent as 8 bit
-{
-    FBK_Success           = 2,    // Command successfully executed
-    // --------------------------    
-    FBK_InvalidCommand    = '1',  // The command is invalid
-    FBK_InvalidParameter,         // One of the parameters is invalid
-    FBK_AdapterMustBeOpen,        // The command cannot be executed before opening the adapter
-    FBK_AdapterMustBeClosed,      // The command cannot be executed after  opening the adapter
-    FBK_ErrorFromHAL,             // The HAL from ST Microelectronics has reported an error
-    FBK_UnsupportedFeature,       // The feature is not implemented or not supported by the adapter
-    FBK_TxBufferFull,             // Sending is not possible because the buffer is full (only Slcan)
-    FBK_BusIsOff,                 // Sending is not possible because the processor is blocked in the BusOff state
-    FBK_NoTxInSilentMode,         // Sending is not possible because the adapter is in Bus Monitoring mode
-    FBK_BaudrateNotSet,           // Opening the adapter is not possible if no baudrate has been set
-    FBK_OptBytesProgrFailed,      // Programming the Option Bytes failed
-    FBK_ResetRequired,            // The user must disconnect and reconnect the USB cable to enter boot mode
-    FBK_ParamOutOfRange,          // A paramter is outside the valid range
-} eFeedback;
-
-// If bus status is BUS_OFF both LED's (Rx + Tx) are permanently ON
-// This status is controlled only by hardware
-// Slcan sends this in the error report "EXXXXXXXX\r"
-typedef enum // sent as 4 bit
-{
-    BUS_StatusActive     = 0x00, // operational  (must be zero because this is not an error)
-    BUS_StatusWarning    = 0x10, // set in can.c (>  96 errors)
-    BUS_StatusPassive    = 0x20, // set in can.c (> 128 errors)
-    BUS_StatusOff        = 0x30, // set in can.c (> 248 errors)
-} eErrorBusStatus;
-
-// If any of these flags is set, both LED's (Rx + Tx) are permanently ON
-// These flags are reset after sending them once to the host
-// They are set again if the error is still present
-// Slcan sends this in the error report "EXXXXXXXX\r"
-// Candlelight sends this in a special error packet with a flag (legacy: CAN_ID_Error, ElmüSoft: MSG_Error)
-typedef enum // sent as 8 bit 
-{
-    APP_NoError         = 0x00, // no error
-    APP_CanRxFail       = 0x01, // CAN packets arrive faster than the firmware can process them
-    APP_CanTxFail       = 0x02, // trying to send while in silent mode, while bus off or adaper not open or invalid Tx packet or HAL error
-    APP_CanTxOverflow   = 0x04, // a CAN packet could not be sent because the Tx FIFO + buffer are full (mostly because bus is passive).
-    APP_UsbInOverflow   = 0x08, // a USB IN packet could not be sent because CAN traffic is faster than USB transfer.
-    APP_CanTxTimeout    = 0x10, // a packet in the transmit FIFO was not acknowledged during 500 ms --> abort Tx and clear Tx buffer.
-} eErrorAppFlags;
 
 // ==============================================================================
 
@@ -523,7 +477,7 @@ typedef struct  // Legacy (size = 80 byte)
 // If you additionally set ELM_DevFlagSendUsbBlobs the USB transfer speed will be optimized to the maximum that is possible.
 // The new firmware enables double buffering for USB OUT endpoints for the highest transfer that the hardware allows.
 // The new ElmüSoft protocol can also send string messages and calculates the bus load and has a lots of bugfixes.
-// See subfolder "SampleApplication C++" for a sample code how to generate precise timestamps using the performance counter in the CPU.
+// See C++, C# and Python sample applications how to generate precise timestamps using the performance counter in the CPU.
 // A new error reporting has been implemented that sends bus errors (passive, bus off, error counters) in an efficient way to the host.
 // For more details see https://netcult.ch/elmue/CANable Firmware Update
 // ---------------------------------------------------------------------------------
@@ -590,56 +544,15 @@ typedef struct
 
 // -----------------------------------------
 
-// 16 bit = 65536 possible operations
-typedef enum // 16 bit
-{
-    PINOP_Reset = 0,    // Set pin to Low  
-    PINOP_Set,          // Set pin to High 
-    PINOP_Tristate,     // Set pin into tri-state mode.
-    PINOP_PullDown,     // Enable a pull down resistor.
-    PINOP_PullUp,       // Enable a pull up resistor.
-    PINOP_Disable,      // Disable pin (used for pin BOOT0 in the Option Bytes)
-    PINOP_Enable,       // Enable  pin 
-//  PINOP_xxxx          // future expansions are easily possible
-} ePinOperation;
-
-// This enum is limited to 16 bit because it must be transmitted in SETUP.wValue with ELM_ReqGetPinStatus (65535 possible pins).
-// In the future pins can be added here that the user can control. Some boards have jumpers where processor pins are connected.
-// But it would be completely wrong to allow the user to set *ANY* pin here like Pin 15 of GPIO port B.
-// Many pins have special functions and changing them may result in a crash.
-// If you add pins to be controlled here, make sure that only valid values are accepted.
-// For example if you have a board with more LEDs than usual a new Pin ID could be PINID_LED_ERROR.
-// As the pins depend on the board, the final pins will have to be defined in settings.h under #if defined(BoardName) ...
-// and here only an ID is defined that is forwarded to the destination pin and port defined in settings.h
-// Currently only disabling pin BOOT0 is implemented.
-typedef enum // 16 bit
-{
-    PINID_BOOT0 = 1,    // the pin BOOT0 can be disabled in the Option Bytes
-//  PINID_xxxx          // future expansions are easily possible
-} ePinID;
-
 // ELM_ReqSetPinStatus
 typedef struct
 {
-    uint16_t  Operation; // ePinOperation
-    uint16_t  PinID;     // ePinID
+    uint16_t  Operation; // ePinOperation (defined in common.h)
+    uint16_t  PinID;     // ePinID        (defined in common.h)
     uint32_t  Reserved1;
     uint32_t  Reserved2;
 } __packed __aligned(1) kPinStatus;
 
-// -------------------
-
-// ELM_ReqGetPinStatus (bit flags)
-// The USB protocol does not allow to receive OUT data bytes from the host and return in the same SETUP request IN data bytes to the host.
-// So we cannot receive the desired pin ID from the host and return the pin status in the data bytes.
-// Therefore this command must receive the requested Pin ID in the SETUP packet in wValue (16 bit).
-// Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
-typedef enum // 16 bit
-{
-    PINST_High    = 0x0001,  // the pin is currently High.    If this bit is not set it is Low.
-    PINST_Enabled = 0x0002,  // the pin is currently Enabled. If this bit is not set it is Disabled.
-//  PINST_xxxx               // future expansions are easily possible    
-} ePinStatus;
 
 // -----------------------------------------------------------------------------------------------
 
@@ -732,7 +645,7 @@ typedef struct
 } __packed __aligned(1) kBusloadElmue;
 
 // these frames are sent to the host over USB
-typedef union 
+typedef union // size = 80 bytes
 {
     kHostFrameLegacy Legacy;
     kHeader          Header;

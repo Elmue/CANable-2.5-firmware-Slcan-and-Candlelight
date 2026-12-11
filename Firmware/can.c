@@ -84,6 +84,26 @@ void can_init()
 #endif
 }
 
+// If the pin is used as CAN or Terminator pin return error in system_set_pin_status()
+bool can_is_pin_used(GPIO_TypeDef* gpio_port, uint16_t gpio_pin)
+{
+    for (int C=0; C<CHANNEL_COUNT; C++)
+    {       
+        if (gpio_port == SET_TermPorts[C] && gpio_pin == SET_TermPins[C])
+            return true;
+        
+        // SET_CanPins always contains 2 pins (e.g. GPIO_PIN_5 | GPIO_PIN_6)
+        if (gpio_port == SET_CanPorts[C] && (gpio_pin & SET_CanPins[C]) > 0)
+            return true;   
+    }
+    
+#if defined(CAN_TRX_ENABLE_PIN)
+    if (gpio_port == CAN_TRX_ENABLE_PORT && gpio_pin == CAN_TRX_ENABLE_PIN)
+        return true;
+#endif    
+    return false;
+}
+
 // called from init() and close() --> reset variable for the next can_open().
 // reset only variables here that cannot be reset in can_open()
 void can_reset(uint8_t channel)
@@ -346,6 +366,11 @@ void can_process(uint8_t channel, uint32_t tick_now)
         // A marker of zero must not send an echo to the host! (forwarded bridge packets)
         if ((GLB_UserFlags[channel] & USR_TxEcho) && tx_event.MessageMarker > 0)
         {
+            // By purpose I do NOT use tx_event.TxTimestamp from the processor here.
+            // The processor provides only a 16 bit timestamp and the upper 16 bit must be created in HAL_FDCAN_TimestampWraparoundCallback()
+            // to get a 32 bit timestamp. This code has been removed in version 14.Sep.2026 because it did NOT work correctly.
+            // It happened from time to time that these timestamps combined from two 16 bit values were jumping backwards.
+            tx_event.TxTimestamp = system_get_timestamp();
             buf_store_tx_echo(channel, &tx_event);
         }
 
@@ -372,6 +397,11 @@ void can_process(uint8_t channel, uint32_t tick_now)
     FDCAN_RxHeaderTypeDef rx_header;
     if (HAL_FDCAN_GetRxMessage(&inst->handle, FDCAN_RX_FIFO0, &rx_header, can_data_buf) == HAL_OK)
     {
+        // By purpose I do NOT use rx_header.RxTimestamp from the processor here.
+        // The processor provides only a 16 bit timestamp and the upper 16 bit must be created in HAL_FDCAN_TimestampWraparoundCallback()
+        // to get a 32 bit timestamp. This code has been removed in version 14.Sep.2026 because it did NOT work correctly.
+        // It happened from time to time that these timestamps combined from two 16 bit values were jumping backwards.
+        rx_header.RxTimestamp = system_get_timestamp();
         buf_store_rx_packet(channel, &rx_header, can_data_buf);
 
 #if CHANNEL_COUNT > 1
@@ -440,8 +470,8 @@ void can_process(uint8_t channel, uint32_t tick_now)
     {
         HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
         inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
-        buf_clear_fifos(channel, true, false);
         error_assert(channel, APP_CanTxTimeout, false);
+        buf_drop_can_packets(channel);
     }
 
     // ------------------------ print bitrate ---------------------------------
@@ -510,12 +540,15 @@ void can_schedule_busoff_recovery(uint8_t channel, bool delay)
     }
 }
 
-// The adapter easily goes into Bus Off state if you try to communicate between 2 adapters with a different baudrate.
+// This function is called approx 100 times in one millisecond (at 160 MHz clock)
+// The processor easily goes into Bus Off state if you try to communicate between 2 adapters with a different baudrate.
 // The processor detects data corruption and turns off the transceiver. No further transmit operations are possible.
 // The FDCAN module will not recover alone from this situation. The adapter must be closed and opened again.
 // If the adapter is once in Bus Off state it will hang there eternally, except a Bus Off Recovery is executed.
-// The recovery process may take up to 200 ms for low baudrates (10 kBaud).
-// This function is called approx 100 times in one millisecond (at 160 MHz clock)
+// After Stop() and Start() the processor waits for at least 128 occurrences of 11 consecutive recessive bits before 
+// the bus becomes active again. The 11 consecutive recessive bits correspond to the inter-packet delay, 
+// so it waits for at least 128 packets beeing transferred or the corresponding idle time if there are no packets.
+// This recovery process may take up to 200 ms for low baudrates (10 kBaud) and becomes longer if the bus is busy.
 void can_recover_bus_off(uint8_t channel, uint32_t tick_now)
 {
     can_class* inst = &can_inst[channel];
@@ -532,10 +565,11 @@ void can_recover_bus_off(uint8_t channel, uint32_t tick_now)
 
             HAL_FDCAN_AbortTxRequest(&inst->handle, FDCAN_TX_BUFFER0 | FDCAN_TX_BUFFER1 | FDCAN_TX_BUFFER2);
             inst->tx_pending = 0; // All Tx requests aborted -> No Tx packets pending anymore.
-            buf_clear_fifos(channel, true, false);
+            buf_drop_can_packets(channel);
 
             HAL_FDCAN_Stop (&inst->handle);
             HAL_FDCAN_Start(&inst->handle);
+            // Here the processor waits for 128 occurrences of 11 consecutive recessive bits on CAN bus before cur_status.BusOff becomes zero.
         }
     }
     else // bus is active
@@ -879,7 +913,7 @@ void can_forward_bridge_packet(can_class* inst, FDCAN_RxHeaderTypeDef* rx_header
     tx_header.DataLength          = rx_header->DataLength;
     tx_header.ErrorStateIndicator = rx_header->ErrorStateIndicator;
     tx_header.TxEventFifoControl  = FDCAN_STORE_TX_EVENTS; // always! Tx Event flashes the Tx LED
-    tx_header.MessageMarker       = 0;                     // no Tx echo for forwarded packets possible
+    tx_header.MessageMarker       = 0;                     // no Tx echo for forwarded packets 
 
     for (int C=0; C<CHANNEL_COUNT; C++)
     {
@@ -901,7 +935,6 @@ void can_forward_bridge_packet(can_class* inst, FDCAN_RxHeaderTypeDef* rx_header
             tx_header.FDFormat      = FDCAN_CLASSIC_CAN;
             tx_header.BitRateSwitch = FDCAN_BRS_OFF;
         }
-
         buf_store_tx_packet(C, &tx_header, rx_data);
     }
 }

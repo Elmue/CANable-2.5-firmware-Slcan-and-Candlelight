@@ -131,10 +131,14 @@ USBD_StatusTypeDef USBD_LL_DataOutStage(uint8_t epnum, uint8_t *pdata)
       }
       else
       {
+        USBD_StatusTypeDef status = USBD_OK;
         if ((USBD_ClassCallbacks.EP0_RxReady != NULL) && (USB_Handle.dev_state == USBD_STATE_CONFIGURED))
-             USBD_ClassCallbacks.EP0_RxReady();
+             status = USBD_ClassCallbacks.EP0_RxReady();
 
-        USBD_CtlSendStatus(); // send zero length packet on the ctl pipe
+        if (status == USBD_OK)
+            USBD_CtlSendStatus(); // send zero length packet on the control pipe
+        else
+            USBD_CtlError(0); // stall endpoint 0
       }
     }
     else
@@ -154,11 +158,10 @@ USBD_StatusTypeDef USBD_LL_DataOutStage(uint8_t epnum, uint8_t *pdata)
   }
   else
   {
-    // should never be in this condition
-    return USBD_FAIL;
+    return USBD_FAIL; // return value is ignored
   }
 
-  return USBD_OK;
+  return USBD_OK; // return value is ignored
 }
 
 // Handle data in stage

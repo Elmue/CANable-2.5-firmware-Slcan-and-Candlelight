@@ -16,6 +16,9 @@
     <ClInclude Include="Candlelight\Candlelight_def.h">
       <Filter>Source Files\Candlelight</Filter>
     </ClInclude>
+    <ClInclude Include="Candlelight\Common.h">
+      <Filter>Source Files\Candlelight</Filter>
+    </ClInclude>
     <ClInclude Include="Candlelight\Utils.h">
       <Filter>Source Files\Candlelight</Filter>
     </ClInclude>

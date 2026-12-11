@@ -375,6 +375,7 @@ USBD_StatusTypeDef USBD_ConfigureEndpoints()
 {
     uint32_t addr = MAX_BTABLE_SIZE;
 
+    // read the comment for BTABLE_SIZE
     if (!USBD_LL_ConfigurePMA(0x00, false, &addr, USB_MAX_EP0_SIZE) || // EP 0 OUT
         !USBD_LL_ConfigurePMA(0x80, false, &addr, USB_MAX_EP0_SIZE))   // EP 0 IN
         return USBD_FAIL; // PMA buffer overflow
@@ -480,12 +481,13 @@ void USB_IRQ_Vendor_Request(USBD_SetupReqTypedef *req)
 
 // interrupt callback
 // Second stage of SETUP requests with OUT data
-// This callback is called from USBD_LL_DataOutStage() in usb_core.c and the return value is ignored.
-// IMPORTANT: Read comment of control_setup_OUT_data() !!!
+// This callback is called from USBD_LL_DataOutStage() in usb_core.c
 uint8_t USB_IRQ_EP0_RxReady()
 {
-    control_setup_OUT_data();
-    return USBD_OK; // ignored
+    if (control_setup_OUT_data())
+        return USBD_OK;
+    else
+        return USBD_FAIL; // --> stall endpoint 0
 }
 
 // called from inside an interrupt callback
