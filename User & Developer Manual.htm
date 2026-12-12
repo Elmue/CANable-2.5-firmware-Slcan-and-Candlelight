@@ -1734,15 +1734,15 @@
     <tr><th>Special Commands</th><th>Condition</th><th>Version</th><th>Meaning</th><th>Comment</th></tr>
     <tr><td>"*Boot0:Off\r"</td><td>Closed</td><td>100</td><td>Disable pin BOOT0 of STM32<b>G4</b>xx processors</td><td>See <a href="#Hardware">Hardware Misdesign</a></td></tr>
     <tr><td>"*Boot0:?\r"</td><td>Open/Closed</td><td>100</td><td>Request status of pin BOOT0</td><td>returns "+1\r" if enabled or "+0\r" if disabled</td></tr>
+    <tr><td>"*DFU\r"</td><td>Open/Closed</td><td>100</td><td>Enable pin BOOT0 and enter DFU mode</td><td>If feedback = <code>FBK_ResetRequired</code>: Reconnect USB cable!</td></tr>
+    <tr><td>"*Flash:XX=Data\r"</td><td>Open/Closed</td><td>102</td><td>Writes data to <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00=48656C6C6F\r" writes "Hello" to segment 0</td></tr>
+    <tr><td>"*Flash:XX?\r"</td><td>Open/Closed</td><td>102</td><td>Reads data from <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00?\r" returns "+48656C6C6F\r"</td></tr>
+    <tr><td>"*PinB8:?\r"</td><td>Open/Closed</td><td>107</td><td>Read status of GPIO pin PB8</td><td>returns "+1\r" if pin is High or "+0\r" if pin is Low</td></tr>
     <tr><td>"*PinC11:1\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PC11: Output, Push/Pull, Set High<br><span class="Error">Output pins are not shortcut resistant!</span></td><td rowspan='5'>You can configure the mode and status of digital pins.<br>If a pin is in use for a LED, CAN bus,... you get an error.<br>If a pin does not exist in a package you get no error.<br>USB, Reset, Oscillator pins cannot be modified.<br>A pin must be configured before you can read the status.</td></tr>
     <tr><td>"*PinB6:0\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PB6: Output, Push/Pull, Set Low<br><span class="Error">Output pins are not shortcut resistant!</span></td></tr>
     <tr><td>"*PinE2:D\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PE2: Input, pull Down resistor</td></tr>
     <tr><td>"*PinA9:U\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PA9: Input, pull Up resistor</td></tr>
     <tr><td>"*PinD14:N\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PD14: Input, No resistor</td></tr>
-    <tr><td>"*PinB8:?\r"</td><td>Open/Closed</td><td>107</td><td>Read pin PB8 status</td><td>returns "+1\r" if pin is High or "+0\r" if pin is Low</td></tr>
-    <tr><td>"*DFU\r"</td><td>Open/Closed</td><td>100</td><td>Enable pin BOOT0 and enter DFU mode</td><td>If feedback = <code>FBK_ResetRequired</code>: Reconnect USB cable!</td></tr>
-    <tr><td>"*Flash:XX=Data\r"</td><td>Open/Closed</td><td>102</td><td>Writes data to <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00=48656C6C6F\r" writes "Hello" to segment 0</td></tr>
-    <tr><td>"*Flash:XX?\r"</td><td>Open/Closed</td><td>102</td><td>Reads data from <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00?\r" returns "+48656C6C6F\r"</td></tr>
 
     <tr><th>Transmit Packets</th><th>Condition</th><th>Version</th><th>Meaning</th><th>Comment</th></tr>
     <tr><td>"txxxxxxxxx\r"</td><td>Open</td><td>legacy</td><td>Send classic packet with 11 bit ID</td><td>Bits: None  &nbsp; &nbsp; See <a href="#Slcan_Packets">Slcan Packets</a></td></tr>
@@ -2227,7 +2227,7 @@
 <li><div><b>01.Oct.2026</b>: Improved buffer in firmware. New <a href="#Busload_Demo">Busload Demo</a> generates 100% busload in C++, C# and Python.</div>
 <li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to rako233).</div>
 <li><div><b>03.Dec.2026</b>: Automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
-<li><div><b>10.Dec.2026</b>: Writing and reading status of digital pins. Improved buffering. Improved error handling. Improved speed</div>
+<li><div><b>10.Dec.2026</b>: Writing and reading status of digital pins. Improved buffering. Improved error handling. Improved speed.</div>
 <li><div class="Grey">Any future versions will be listed here.</div>
 </ul>
 
