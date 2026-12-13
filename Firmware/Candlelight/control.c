@@ -464,6 +464,7 @@ bool control_setup_OUT_data()
                 can_close(channel); // no error if already closed
                 break;
             }
+            break;
         }
         case GS_ReqIdentify:
         {
@@ -512,6 +513,7 @@ bool control_setup_OUT_data()
                     ELM_LastError = FBK_InvalidParameter;
                     break;
             }
+            break;
         }
         case ELM_ReqSetBusLoadReport:
         {
