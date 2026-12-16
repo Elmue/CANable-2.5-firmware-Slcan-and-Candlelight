@@ -722,6 +722,7 @@ class Candlelight:
     # USB, Reset, Oscillator pins are not GPIO pins and cannot be modified.
     # A pin must be configured before you can read the status.
     # ATTENTION: Output pins are not shortcut resistant!
+    # ATTENTION: The maximum voltage of all General Purpose Input / Output (GPIO) pins is 3.3 Volt.
     def WritePin(self, e_PinID: ePinID, e_Operation: ePinOperation) -> None:
         if not self.mb_InitDone or self.mu8_Interface == FIRMW_UPDATE_INTERFACE:
             raise RuntimeError("The adapter must be opened for the Candlelight interface.")

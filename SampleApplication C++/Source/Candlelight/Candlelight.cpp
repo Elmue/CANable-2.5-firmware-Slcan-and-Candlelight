@@ -747,6 +747,7 @@ uint32_t Candlelight::IsBootPinEnabled(bool* pb_Enabled)
 // USB, Reset, Oscillator pins are not GPIO pins and cannot be modified.
 // A pin must be configured before you can read the status.
 // ATTENTION: Output pins are not shortcut resistant!
+// ATTENTION: The maximum voltage of all General Purpose Input / Output (GPIO) pins is 3.3 Volt.
 uint32_t Candlelight::WritePin(ePinID e_PinID, ePinOperation e_Operation)
 {
     if (!mb_InitDone || mu8_Interface == FIRMW_UPDATE_INTERFACE)

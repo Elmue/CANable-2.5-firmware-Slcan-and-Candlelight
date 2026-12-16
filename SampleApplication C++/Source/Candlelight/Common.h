@@ -70,7 +70,7 @@ typedef enum // 16 bit
 
     // -------- for developer boards ---------
     // ATTENTION: 
-    // If you set a GPIO pin that is already used for CAN, LED or Terminator you get an error Invalid Parameter.
+    // If you set a GPIO pin that is already used for CAN, LED or Terminator you get an error 'Invalid Parameter'.
     // If you set a GPIO pin that does not exist, you will get no error. The HAL from STM does not check for invalid pins.
 
     // GPIO Port A       GPIO Port B          GPIO Port C          GPIO Port D          GPIO Port E          GPIO Port F          GPIO Port G
@@ -96,8 +96,8 @@ typedef enum // 16 bit
 typedef enum // 16 bit
 {
     // GPIO pins
-    PINOP_OutLow = 0,   // Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant!
-    PINOP_OutHigh,      // Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant!
+    PINOP_OutLow = 0,   // Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant, max 3.3 Volt!
+    PINOP_OutHigh,      // Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant, max 3.3 Volt!
     PINOP_InNoPull,     // Set pin to input with no resistor (Tristate)
     PINOP_InPullDown,   // Set pin to input with pull Down resistor.
     PINOP_InPullUp,     // Set pin to input with pull Up resistor.
@@ -115,7 +115,10 @@ typedef enum // 16 bit
 // Receive: SETUP.wValue = ePinID, Send: ePinStatus in 2 data bytes
 typedef enum // 16 bit
 {
+    // GPIO pins    
     PINST_High    = 0x0001,  // GPIO pins: the pin is currently High.    If this bit is not set it is Low.
+    
+    // BOOT0 pin (option  bytes)    
     PINST_Enabled = 0x0002,  // BOOT0 pin: the pin is currently Enabled. If this bit is not set it is Disabled.
 //  PINST_xxxx               // future expansions are easily possible    
 } ePinStatus;

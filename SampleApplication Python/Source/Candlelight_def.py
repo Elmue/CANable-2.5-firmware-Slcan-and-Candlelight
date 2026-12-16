@@ -742,8 +742,8 @@ class ePinID(IntEnum):
 # 16 bit
 class ePinOperation(IntEnum):
     # GPIO pins
-    OutLow     = 0 # Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant! 
-    OutHigh    = 1 # Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant!
+    OutLow     = 0 # Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant, max 3.3 Volr! 
+    OutHigh    = 1 # Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant, max 3.3 Volt!
     InNoPull   = 2 # Set pin to input with no resistor (Tristate)
     InPullDown = 3 # Set pin to input with pull Down resistor.
     InPullUp   = 4 # Set pin to input with pull Up resistor.

@@ -225,7 +225,7 @@
     <tr>
         <td>Read / Write GPIO pins</td>
         <td>Not available</td>
-        <td>The firmware can configure GPIO pins as push/pull output or input with or without pull up/down resistor and write and read the status (High/Low) of a pin.</td>
+        <td>The firmware can configure <a href="#GPIO_Pins">GPIO pins</a> as push/pull output or input with or without pull up/down resistor and write and read the status (High/Low) of a pin.</td>
     </tr>
     <tr>
         <td>Read / Write Flash Memory</td>
@@ -582,16 +582,16 @@
     <tr><th>Payload</th><th>Baudrate</th><th>Firmware</th><th>Busload</th></tr>
     <tr><td rowspan="3">64 data bytes</td><td rowspan="3">500k<br>(Classic)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>
     <tr><td>Candlelight Legacy gs_usb</td><td align="right">100%</td></tr>
-    <tr><td>Slcan ElmüSoft</td><td align="right">63%</td></tr>
+    <tr><td>Slcan ElmüSoft + Legacy</td><td align="right">63%</td></tr>
     <tr><td rowspan="3">64 data bytes</td><td rowspan="3">500k / 2M<br>(CAN FD)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>    
     <tr><td>Candlelight Legacy gs_usb</td><td align="right">32%</td></tr>    
-    <tr><td>Slcan ElmüSoft</td><td align="right">18%</td></tr>
+    <tr><td>Slcan ElmüSoft + Legacy</td><td align="right">18%</td></tr>
     <tr><td rowspan="3">8 data bytes</td><td rowspan="3">500k<br>(Classic)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">100%</td></tr>
     <tr><td>Candlelight Legacy gs_usb</td><td align="right">23%</td></tr>
-    <tr><td>Slcan ElmüSoft</td><td align="right">12%</td></tr>
+    <tr><td>Slcan ElmüSoft + Legacy</td><td align="right">12%</td></tr>
     <tr><td rowspan="3">8 data bytes</td><td rowspan="3">500k / 2M<br>(CAN FD)</td><td style="background-color:#DDFFDD;">Candlelight ElmüSoft</td><td align="right" style="background-color:#DDFFDD;">96%</td></tr>    
     <tr><td>Candlelight Legacy gs_usb</td><td align="right">11%</td></tr>    
-    <tr><td>Slcan ElmüSoft</td><td align="right">5%</td></tr>
+    <tr><td>Slcan ElmüSoft + Legacy</td><td align="right">5%</td></tr>
     </table>
 </div>
 <p>
@@ -1227,7 +1227,7 @@
 <div>All this baudrate / samplepoint stuff is really complicated and I have found many bugs in legacy code, so I implemented a check.</div>
 <div>The host application sends the values for Prescaler, Segment 1 + 2 for the nominal and the data baudrate to the firmware.</div>
 <div>And the firmware calculates the exact values and reports them in a debug message back to the host application.</div>
-<div>When you open the adapter you see this debug message from the firmware:</div>
+<div>When you open the adapter the firmware sends this debug message:</div>
 <p>
 <div class="TableContainer">
     <table class="Pre WhiteSpace">
@@ -1459,7 +1459,7 @@
 <p>
 <div>The new firmware can receive an <b>8 bit marker</b> with each transmit packet from the host application.</div>
 <div>When the packet has been sent successfully to CAN bus the processor fires a <b>Tx Event</b> that contains the marker.</div>
-<div>The host application must store the last sent packets in an internal array (study the code of the <a href="#Demo_Application">Demo Application</a>).</div>
+<div>The host application must store the last sent packets in an internal array (study the code of the <a href="#Demo_Application">Demo Applications</a>).</div>
 <div>The maximum count of packets that can be stored in the adapter is 64 + 3 = 67.</div>
 <div>The 8 bit marker can have values from 0x01 to 0xFF which is more than enough to give each Tx packet a unique marker.</div>
 <p>
@@ -1547,9 +1547,9 @@
 <p>
 <div><span class="Error">ATTENTION:</span></div>
 <div>The <b>Full Speed</b> USB transfer with 12 Mbit/s is the <b>bottleneck</b> of the CANable adapter.</div>
-<div>If you have a busy CAN FD bus with a high baudrate you may already get buffer overflows while using only one CAN channel.</div>
-<div>Transferring multiple CAN channels over one USB cable is only possible for CAN busses with low traffic / low baudrates.</div>
-<div>It is recommended to transfer 2 high-traffic CAN busses over 2 single-channel adapters instead of one dual-channel adapter.</div>
+<div>If you have much CAN FD traffic you may already be at the limit of <a href="#Speed_Comparison">USB speed</a> using only one CAN channel.</div>
+<div>Transferring multiple busy CAN channels over one USB cable may result in overflow of the USB FIFO in the firmware.</div>
+<div>In this case set <a href="#Filter">host filters</a> or use a separate adapter with it's own USB cable for each CAN channel.</div>
 
 <p>
 <a name="RW_Flash"></a>
@@ -1597,8 +1597,18 @@
 <div>The firmware also prevents that you can accidentally overwrite a sector that is occupied by firmware.</div>
 
 <p>
-<div><b>Candlelight</b>: The <a href="#Demo_Application">C++ and C# Demo Projects</a> show how to read/write flash data.</div>
+<div><b>Candlelight</b>: The <a href="#Demo_Application">Demo Projects</a> show how to read/write flash data.</div>
 <div><b>Slcan</b>: Use commands "*Flash:XX=Data" and "*Flash:XX?"</div>
+
+<a name="GPIO_Pins"></a>
+<h3>GPIO Pins</h3>
+<div>The ElmüSoft firmware allows you to read/write GPIO pins of the processor which is useful if you have a developer board.</div>
+<div>All pins can be configured as push/pull <b>output</b> or <b>input</b> with or without pull up / pull down resistor.</div>
+<div>If you specify a pin that the firmware already uses for LED, CAN Bus, Transceiver Enable,... you get an error.</div>
+<div>Pins that the processor already uses for USB, Reset, Oscillator,... are not GPIO pins and cannot be modified.</div>
+<div>If you try to control a pin that does not exist in the chip package, nothing will happen.</div>
+<div><span class="Error">ATTENTION:</span> The maximum <b>voltage</b> of all General Purpose Input / Output (GPIO) pins is 3.3 Volt.</div>
+<div><span class="Error">ATTENTION:</span> The output pins of the STM32Gxxx processors are <b>not shortcut</b> resistant!</div>
 
 <a name="Busload"></a>
 <h3>Busload</h3>
@@ -1686,7 +1696,7 @@
     <tr><td>"Mi\r"</td><td>Open/Closed</td><td>100</td><td>Disable Identify mode</td><td>The Rx/Tx LED's stop blinking</td></tr>
     <tr><td>"MM\r"</td><td>Open/Closed</td><td>100</td><td>Enable Tx echo report marker</td><td>Report all successfully sent packets with a marker</td></tr>
     <tr><td>"Mm\r"</td><td>Open/Closed</td><td>100</td><td>Disable Tx echo report marker</td><td>No Tx Echo report (also Tx marker = 00 sends no echo)</td></tr>
-    <tr><td>"MR\r"</td><td>Open/Closed</td><td>100</td><td>Enable 120 Ω Termination Resistor</td><td rowspan="2">Supported only by few boards</td></tr>
+    <tr><td>"MR\r"</td><td>Open/Closed</td><td>100</td><td>Enable 120 Ω Termination Resistor</td><td rowspan="2">Mostly not supported by the adapter.<br>Most adapters have a mechanical switch.</td></tr>
     <tr><td>"Mr\r"</td><td>Open/Closed</td><td>100</td><td>Disable 120 Ω Termination Resistor</td></tr>
     <tr><td>"MS\r"</td><td>Open/Closed</td><td>100</td><td>Enable ESI report</td><td>Report the ESI flag of received CAN FD messages</td></tr>
     <tr><td>"Ms\r"</td><td>Open/Closed</td><td>100</td><td>Disable ESI report</td><td>No ESI report</td></tr>
@@ -1738,8 +1748,8 @@
     <tr><td>"*Flash:XX=Data\r"</td><td>Open/Closed</td><td>102</td><td>Writes data to <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00=48656C6C6F\r" writes "Hello" to segment 0</td></tr>
     <tr><td>"*Flash:XX?\r"</td><td>Open/Closed</td><td>102</td><td>Reads data from <a href="#RW_Flash">flash memory</a> user segment XX</td><td>"*Flash:00?\r" returns "+48656C6C6F\r"</td></tr>
     <tr><td>"*PinB8:?\r"</td><td>Open/Closed</td><td>107</td><td>Read status of GPIO pin PB8</td><td>returns "+1\r" if pin is High or "+0\r" if pin is Low</td></tr>
-    <tr><td>"*PinC11:1\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PC11: Output, Push/Pull, Set High<br><span class="Error">Output pins are not shortcut resistant!</span></td><td rowspan='5'>You can configure the mode and status of digital pins.<br>If a pin is in use for a LED, CAN bus,... you get an error.<br>If a pin does not exist in a package you get no error.<br>USB, Reset, Oscillator pins cannot be modified.<br>A pin must be configured before you can read the status.</td></tr>
-    <tr><td>"*PinB6:0\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PB6: Output, Push/Pull, Set Low<br><span class="Error">Output pins are not shortcut resistant!</span></td></tr>
+    <tr><td>"*PinC11:1\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PC11: Output, Push/Pull, Set High</td><td rowspan="5">See <a href="#GPIO_Pins">GPIO Pins</a></td></tr>
+    <tr><td>"*PinB6:0\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PB6: Output, Push/Pull, Set Low</td></tr>
     <tr><td>"*PinE2:D\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PE2: Input, pull Down resistor</td></tr>
     <tr><td>"*PinA9:U\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PA9: Input, pull Up resistor</td></tr>
     <tr><td>"*PinD14:N\r"</td><td>Open/Closed</td><td>107</td><td>Configure pin PD14: Input, No resistor</td></tr>
@@ -2098,7 +2108,7 @@
 <div>If the state is <code>DfuState_AppIdle</code> the adapter will enter boot mode 300 ms later.</div>
 <div>If the state is <code>DfuState_AppDetach</code> you must show a message to the user to reconnect the USB cable.</div>
 <div>The USB reconnection is only required if the pin BOOT0 was disabled before.</div>
-<div>The demo application shows the entire procedure.</div>
+<div>The demo applications shows the entire procedure.</div>
 <div>See <b>DFU Functional Descriptor 1.1.pdf</b> and <b>ST - AN3156 - DFU Bootloader Requests.pdf</b> in subfolder <a href="https://github.com/Elmue/CANable-2.5-firmware-Slcan-and-Candlelight/tree/main/Documentation" target="_blank">Documentation</a>.</div>
 
 
@@ -2227,7 +2237,7 @@
 <li><div><b>01.Oct.2026</b>: Improved buffer in firmware. New <a href="#Busload_Demo">Busload Demo</a> generates 100% busload in C++, C# and Python.</div>
 <li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to rako233).</div>
 <li><div><b>03.Dec.2026</b>: Automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
-<li><div><b>10.Dec.2026</b>: Writing and reading status of digital pins. Improved buffering. Improved error handling. Improved speed.</div>
+<li><div><b>10.Dec.2026</b>: Writing and reading status of <a href="#GPIO_Pins">digital pins</a>. Improved buffering. Improved error handling. Improved speed.</div>
 <li><div><b>13.Dec.2026</b>: Bugfix setting filters for Candlelight. (thanks to marowsky)</div>
 <li><div class="Grey">Any future versions will be listed here.</div>
 </ul>
@@ -2244,7 +2254,7 @@
 <div>Slcan 104 (since 25.May.2026) adds <a href="#Bridge">bridge filters</a>.</div>
 <div>Slcan 105 (since 06.Jun.2026) legacy Slcan feedback added: CR / BEL character.</div>
 <div>Slcan 106 (since 03.Dec.2026) automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
-<div>Slcan 107 (since 10.Dec.2026) Writing and reading status of digital pins.</div>
+<div>Slcan 107 (since 10.Dec.2026) Writing and reading status of <a href="#GPIO_Pins">digital pins</a>.</div>
 
 <div>&nbsp;</div>
 <div>&nbsp;</div>

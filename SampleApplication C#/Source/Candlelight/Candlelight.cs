@@ -343,8 +343,8 @@ public class Candlelight : IDisposable
     public enum ePinOperation : ushort
     {
         // GPIO pins
-        OutLow = 0,   // Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant!
-        OutHigh,      // Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant!
+        OutLow = 0,   // Set pin to output in push/pull mode and status = Low   Output pins are not shortcut resistant, max 3.3 Volt!
+        OutHigh,      // Set pin to output in push/pull mode and status = High  Output pins are not shortcut resistant, max 3.3 Volt!
         InNoPull,     // Set pin to input with no resistor (Tristate)
         InPullDown,   // Set pin to input with pull Down resistor.
         InPullUp,     // Set pin to input with pull Up resistor.
