@@ -130,41 +130,7 @@
     #define MAX_CAN_BAUDRATE    5  // CAN transceiver chip TJA 1044 limits to 5 Mbaud
     // -------------------
     #define ALLOW_DISABLE_BOOT0 1  // allow disable pin BOOT0 (indispensable for correct operation)
-
-#elif defined(OleksiiCanBridge)
-
-    // Maximum 24 characters!
-    #define ADAPTER_NAME        "Oleksii CAN Bridge"
-
-    // Oleksii puts a 8 MHz quartz on the triple channel board.
-    // The board has 3 CAN channels and creates 3 independent Candlelight USB interfaces.
-    // This stupidly designed board has no USB plug (deprecated)!
-    #define CHANNEL_COUNT       3
-    // --------------------------------------------------------------------------------------
-    //                          Channel 1:               Channel 2:               Channel 3:
-    #define CAN_INTERFACES      FDCAN1,                  FDCAN2,                  FDCAN3
-    #define CAN_PINS            GPIO_PIN_8 | GPIO_PIN_9, GPIO_PIN_5 | GPIO_PIN_6, GPIO_PIN_4 | GPIO_PIN_3 // CANFD Tx, Rx pins
-    #define CAN_PORTS           GPIOB,                   GPIOB,                   GPIOB                   // CANFD Port
-    #define CAN_ALTERNATES      GPIO_AF9_FDCAN1,         GPIO_AF9_FDCAN2,         GPIO_AF11_FDCAN3        // Switch pin multiplexer to CAN module
-    // -------------------
-    // The board has only one LED per channel which flashes for Rx data and for Tx data
-    #define LED_TX_PINS         GPIO_PIN_13,             GPIO_PIN_7,              GPIO_PIN_15
-    #define LED_TX_PORTS        GPIOC,                   GPIOB,                   GPIOA    
-    #define LED_RX_PINS         GPIO_PIN_13,             GPIO_PIN_7,              GPIO_PIN_15          
-    #define LED_RX_PORTS        GPIOC,                   GPIOB,                   GPIOA
-    // ---------------------------------------------------------------------------------------
-    #define LED_MODE            GPIO_MODE_OUTPUT_PP
-    #define LED_ON              GPIO_PIN_SET        // The LED's cathode is connected to ground
-    #define LED_OFF             GPIO_PIN_RESET
-    // -------------------
-    // The Status LED is turned on when the firmware starts
-    #define LED_PWR_PIN         GPIO_PIN_5
-    #define LED_PWR_PORT        GPIOA
-    // -------------------
-    #define MAX_CAN_BAUDRATE    5  // CAN transceiver chip TJA 1051 limits to 5 Mbaud
-    // -------------------
-    #define ALLOW_DISABLE_BOOT0 1  // allow disable pin BOOT0 (indispensable for correct operation)    
-    
+   
 #elif defined(WeActStudioV1)
 
     // Maximum 24 characters!
@@ -262,7 +228,7 @@
     #define CAN_TRX_ENABLE_PORT GPIOB
     #define CAN_TRX_ENABLE_ON   GPIO_PIN_RESET
     // -------------------
-    #define MAX_CAN_BAUDRATE    5   // CAN transceiver chip TJA 1051 limits to 5 Mbaud
+    #define MAX_CAN_BAUDRATE    8   // CAN transceiver chip SIT 1462 limits to 8 Mbaud
     // -------------------
     #define ALLOW_DISABLE_BOOT0 0   // do not allow to disable pin BOOT0 (not required due to correct hardware design)
 

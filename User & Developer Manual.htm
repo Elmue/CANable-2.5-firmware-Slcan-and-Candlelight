@@ -282,8 +282,8 @@
 <td>
     <table class="TblImage">
         <tr><td align="center"><b>MKS Makerbase</b></td></tr>
-        <tr><td><img src="Images/Adapter MKS Makerbase.jpg" alt="CANable - MKS Makerbase, Openlight Labs Adapter" width="219" height="90"></td></tr>
-        <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter MKS Makerbase.jpg')">Show Full Size</span></td></tr>
+        <tr><td><img src="Images/Adapter MKS Makerbase V2.5.jpg" alt="CANable - MKS Makerbase, Openlight Labs Adapter" width="250" height="90"></td></tr>
+        <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter MKS Makerbase V2.5.jpg')">Show Full Size</span></td></tr>
     </table>
 </td>
 <td>&nbsp;</td>
@@ -304,15 +304,15 @@
 </td>
 </tr></table>
 
-<div>Several Chinese and Japanese companies sell different adapters like:
+<div>Several Chinese and Japanese companies sell different CAN adapters like:
 <a href="https://www.aliexpress.com/w/wholesale-canable-makerbase.html" target="_blank">MKS Makerbase</a>,&nbsp;
 <a href="https://www.amazon.com/stores/page/30F46664-11EA-472C-988F-83CF9CBF201D" target="_blank">Walfront</a>,&nbsp;
 <a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD Tech</a>.
 </div>
-<div>These cheap boards have no quartz. The RC oscillator in the processor has only a precision of 1%.</div>
 <p>
-<div>The MKS Makerbase adapter (see <a href="#Firmware_Updater">details</a>) supports CAN traffic up to <b>10 Mega baud</b>.</div>
-<div>I asked <b>MKS Makerbase</b> to send me a diagram of their adapter, but they never answer on none of their email addresses.</div>
+<div><b>MKS Makerbase</b> improved the hardware of their v2.0 adapter in the successor v2.5 based on my recommendations.</div>
+<div>The new adapter is sold with my CANable 2.5 firmware as stock firmware (see <a href="#Firmware_Updater">details</a>).</div>
+<div>They provided me with the <a href="Images/Diagram MKS Makerbase V2.5.pdf" target="_blank">diagram</a> of the new MKS Makerbase v2.5 pro (PDF).</div>
 
 <a name="Jhoinrch"></a>
 <h3>Jhoinrch RH02 Plus / Elite</h3>
@@ -335,7 +335,7 @@
 </tr></table>
 <div><a href="https://jhoinrch.net" target="_blank">Jhoinrch</a> in China is the first company that uses my CANable 2.5 as stock firmware for their <a href="https://www.amazon.com/stores/Jhoinrch/page/BEC6FB30-6DA6-421E-80B6-1904FA0C0783" target="_blank">RH02 adapters</a>.</div>
 <div>The <b>Plus</b> and the <b>Elite</b> adapters (see <a href="#Firmware_Updater">details</a>) have a STM32G431 processor and since 2026 also a 25 MHz quartz.</div>
-<div>Here you can download the <a href="Images/Diagram CANable Jhoinrch RH02 Elite.pdf" target="_blank">diagram</a> of the RH02 Elite (PDF).</div>
+<div>You can download the <a href="Images/Diagram CANable Jhoinrch RH02 Elite.pdf" target="_blank">diagram</a> of the RH02 Elite (PDF).</div>
 
 <a name="DSD-Tech"></a>
 <h3>DSD Tech SH-C31</h3>
@@ -401,32 +401,6 @@
 <div>It has a BOOT0 button and a correctly designed hardware. You will have no problems with this board.</div>
 <div>WeActStudio has published the <a href="Images/Diagram WeActStudio USB2CANFD v2.pdf" target="_blank">diagram</a> (PDF).</div>
 
-<a name="Oleksii"></a>
-<h3>Oleksii CAN-Module Dual</h3>
-<table><tr>
-<td>
-    <table class="TblImage">
-        <tr><td align="center"><b>Solo</b></td></tr>
-        <tr><td><img src="Images/Adapter Oleksii Solo.jpg" alt="CANable - Jhoinrch RH02" width="216" height="90"></td></tr>
-        <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter Oleksii Solo.jpg')">Show Full Size</span></td></tr>
-    </table>
-</td>
-<td>&nbsp;</td>
-<td>
-    <table class="TblImage">
-        <tr><td align="center"><b>Dual</b></td></tr>
-        <tr><td><img src="Images/Adapter Oleksii Dual.jpg" alt="CANable - Jhoinrch RH02" width="200" height="90"></td></tr>
-        <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter Oleksii Dual.jpg')">Show Full Size</span></td></tr>
-    </table>
-</td>
-</tr></table>
-<div>Can-Module from Oleksii in Ukraine uses my CANable 2.5 as stock firmware for the <a href="https://can-module.com/#dual" target="_blank">Dual Channel Adapter</a>.</div>
-<div>It offers 2 CAN channels, has a STM32G473 processor and a 8 MHz quartz (see <a href="#Firmware_Updater">details</a>). </div>
-<div>It is a naked board without enclosure. Please read chapter <a href="#Multi_Channel">Multi Channel Aadpters</a>.</div>
-<p>
-<div class="Error">ATTENTION:</div>
-<div>This adapter has a severe hardware <b>design error</b>. After updating the firmware it will always be in <b>DFU mode</b>.</div>
-<div>Read the next chapter.</div>
 
 <a name="Hardware"></a>
 <h3>Hardware Misdesign</h3>
@@ -744,8 +718,8 @@
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-WeActSudioV2.dfu</td></tr>
 
     <tr>
-        <td rowspan="2"><a href="https://www.aliexpress.com/w/wholesale-canable-makerbase.html" target="_blank">MKS<br>Makerbase</a></td>
-        <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter MKS Makerbase.jpg')"></td>
+        <td rowspan="2"><a href="https://www.aliexpress.com/w/wholesale-canable-makerbase.html" target="_blank">Makerbase</a><br>V2.0<br><span class="Red">obsolete</span></td>
+        <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter MKS Makerbase V2.0.jpg')"></td>
         <td rowspan="2" class="Red">None</td>
         <td rowspan="2">160 MHz</td>
         <td rowspan="2">Single</td>
@@ -756,21 +730,19 @@
         <td>STM32G<span class="Green">431</span>-Slcan2.5-Multiboard.dfu</td>
     </tr>
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-Multiboard.dfu</td></tr>
-<!--
     <tr>
-        <td rowspan="2"><a href="???" target="_blank">MKS<br>Makerbase<br>V2.5</a></td>
-        <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter MKS MakerbaseV25.jpg')"></td>
+        <td rowspan="2"><a href="https://es.aliexpress.com/item/1005013856036615.html" target="_blank">Makerbase</a><br>V2.5</td>
+        <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter MKS Makerbase V2.5.jpg')"></td>
         <td rowspan="2">8 MHz</td>
         <td rowspan="2">160 MHz</td>
         <td rowspan="2">Single</td>
         <td rowspan="2">A0,A15</td>
         <td rowspan="2">OK</td>
         <td rowspan="2">ADM 3050<br>10 Mbaud<br>isolated</td>
-        <td rowspan="2">?</td>
+        <td rowspan="2">$20</td>
         <td>STM32G<span class="Green">431</span>-Slcan2.5-MakerbaseV25.dfu</td>
     </tr>
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-MakerbaseV25.dfu</td></tr>
--->
     <tr>
         <td rowspan="2"><a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD Tech</a><br>SH-C31A<br>SH-C31B</td>
         <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter DSD-Tech 31A.jpg')"></td>
