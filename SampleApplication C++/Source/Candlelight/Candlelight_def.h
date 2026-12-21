@@ -588,7 +588,7 @@ typedef struct
     uint8_t  msg_type;  // eMessageType
 } __packed __aligned(1) kHeader;
 
-// this struct is received on the OUT endpoint from the host
+// this struct is received on the OUT endpoints 02, 04, 06 from the host
 // A DLC byte is not required. The count of transferred data bytes is calculated as: header.size - sizeof(kTxFrameElmue)
 // For remote frames the host can write the DLC value into the first data byte, otherwise DLC = 0 is sent.
 // see buf_process_can_bus()
@@ -644,7 +644,7 @@ typedef struct
     uint8_t  bus_load;    // current bus load in percent
 } __packed __aligned(1) kBusloadElmue;
 
-// these frames are sent to the host over USB
+// these frames are sent to the host over USB endpoints 81, 83, 85
 typedef union // size = 80 bytes
 {
     kHostFrameLegacy Legacy;
