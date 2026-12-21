@@ -523,6 +523,16 @@ eFeedback system_set_pin_status(ePinID e_Pin, ePinOperation e_Operation)
         if (led_is_pin_used(gpio_port, gpio_pin) ||
             can_is_pin_used(gpio_port, gpio_pin))
             return FBK_InvalidParameter; // the pin is used for a LED, CAN,... --> do not modify
+            
+#if defined(PROTECTED_PINS)
+        const GPIO_TypeDef* protected_ports[] = { PROTECTED_PORTS };
+        const uint16_t      protected_pins [] = { PROTECTED_PINS  };
+        for (int P=0; P < (sizeof(protected_pins) / sizeof(uint16_t)); P++)
+        {
+            if (gpio_port == protected_ports[P] && gpio_pin == protected_pins[P])
+                return FBK_InvalidParameter; // the pin is used for a special function on the board, not available as GPIO pin.
+        }
+#endif
               
         GPIO_InitTypeDef init_struct = {0}; // set defaults: Pull = GPIO_NOPULL, Alternate = 0
         init_struct.Pin   = gpio_pin;        

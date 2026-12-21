@@ -55,7 +55,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Openlight Labs"
-
+    // -------------------
     // OpenlightLabs has the Tx LED at pin B11
     #define LED_TX_PINS         GPIO_PIN_11
     #define LED_TX_PORTS        GPIOB
@@ -68,7 +68,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "MKS Makerbase V2.5"
-
+    // -------------------
     // The MKS Makerbase V2.5 has a 8 MHz quartz
     #define MAX_CAN_BAUDRATE    10 // The CAN transceiver chip is an ADM 3050, see NOTE above.
     // -------------------
@@ -87,7 +87,7 @@
     // Maximum 24 characters!
     // This board has a severe hardware misdesign: It ALWAYS starts in Boot mode if the optioon bytes do not disable pin BOOT0.
     #define ADAPTER_NAME        "Oleksii Solo"
-
+    // -------------------
     // Oleksii puts a 8 MHz quartz on the single channel board
     #define LED_TX_PINS         GPIO_PIN_5
     #define LED_TX_PORTS        GPIOA
@@ -106,7 +106,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Oleksii Dual"
-
+    // -------------------
     // Oleksii puts a 8 MHz quartz on the dual channel board
     // The board has 2 CAN connectors and creates 2 independent Candlelight USB interfaces.
     // This board has a severe hardware misdesign: It ALWAYS starts in Boot mode if the optioon bytes do not disable pin BOOT0.
@@ -135,7 +135,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "WeAct Studio v1"
-
+    // -------------------
     // The WeActStudio USB2CANFD v1 has a STM32G0B1 processor and a 16 MHz quartz
     // Read the manual about this crippled board!
     #define CHANNEL_COUNT       1
@@ -162,7 +162,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "WeAct Studio v2"
-
+    // -------------------
     // The WeActStudio USB2CANFD v2 has a STM32G431 processor and a 16 MHz quartz
     #define LED_RX_PINS         GPIO_PIN_0
     #define LED_RX_PORTS        GPIOA
@@ -186,7 +186,7 @@
 
     // Maximum 24 characters!
     #define ADAPTER_NAME        "Bigtreetech U2C v2"
-
+    // -------------------
     // The BigTreeTech U2C v2 CAN adapter has a STM32G0B1 processor and a 8 MHz quartz.
     #define CHANNEL_COUNT       1
     #define CAN_INTERFACES      FDCAN2
@@ -214,7 +214,7 @@
     
     // Maximum 24 characters!
     #define ADAPTER_NAME        "DSD Tech C32A"
-    
+    // -------------------
     // DSD Tech puts a 25 MHz quartz on the SH-C32A
     #define LED_TX_PINS         GPIO_PIN_3  
     #define LED_TX_PORTS        GPIOA
@@ -231,6 +231,10 @@
     #define MAX_CAN_BAUDRATE    8   // CAN transceiver chip SIT 1462 limits to 8 Mbaud
     // -------------------
     #define ALLOW_DISABLE_BOOT0 0   // do not allow to disable pin BOOT0 (not required due to correct hardware design)
+    // -------------------
+    // DSD Tech added an EEPROM chip which is useless. It is controlled over PA0, PA1, PA2 --> block these pins for GPIO access.
+    #define PROTECTED_PINS      GPIO_PIN_0, GPIO_PIN_1, GPIO_PIN_2
+    #define PROTECTED_PORTS     GPIOA,      GPIOA,      GPIOA
 
 #else
 
