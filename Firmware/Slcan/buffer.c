@@ -21,7 +21,7 @@ cdc_rx_buf  buf_cdc_rx = {0};
 can_tx_buf  buf_can_tx[CHANNEL_COUNT] = {0};
 char        slcan_cmd [SLCAN_MTU + 1];  // add terminating zero
 uint8_t     slcan_cmd_len = 0;
-bool        report_overflow = true;
+bool        report_overflow = true; // enable reporting buffer overflows
 
 // ----- Private Methods
 int32_t buf_frame_to_ascii(uint8_t *buf, bool b_TX, FDCAN_RxHeaderTypeDef* rx_header, uint8_t* frame_data);
@@ -106,11 +106,11 @@ void buf_process(uint8_t channel, uint32_t tick_now)
     uint32_t new_head = (buf_cdc_tx.head + 1) % BUF_CDC_TX_NUM_BUFS;
     if (new_head != buf_cdc_tx.tail)
     {
-        if (0 < buf_cdc_tx.msglen[buf_cdc_tx.head])
+        if (buf_cdc_tx.msglen[buf_cdc_tx.head] > 0)
         {
-            buf_cdc_tx.head = new_head;
-            buf_cdc_tx.msglen[new_head] = 0;
-            report_overflow = true;
+            buf_cdc_tx.head = new_head;      // advance head
+            buf_cdc_tx.msglen[new_head] = 0; // reset data
+            report_overflow = true;          // enable buffer overflow report
         }
     }
     

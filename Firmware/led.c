@@ -31,9 +31,9 @@ bool          SET_CommonPins[CHANNEL_COUNT] = {0};
 led_class  led_inst[CHANNEL_COUNT] = {0};
 
 // ----- Private Methods
-void led_set_Rx(uint8_t channel, bool status);
-void led_set_Tx(uint8_t channel, bool status);
-void led_set_both(uint8_t channel, bool status);
+void led_set_Rx       (uint8_t channel, bool status);
+void led_set_Tx       (uint8_t channel, bool status);
+void led_set_both     (uint8_t channel, bool status);
 void led_set_alternate(uint8_t channel, bool status);
 
 // Initialize LED GPIOs
@@ -111,8 +111,7 @@ void led_power_down()
 // This is a blocking function by purpose.
 void led_blink_power_on()
 {   
-    uint8_t i;
-    for (i = 0; i < POWER_ON_COUNT; i++)
+    for (uint8_t i = 0; i < POWER_ON_COUNT; i++)
     {
         for (int C=0; C<CHANNEL_COUNT; C++)
         {
@@ -263,8 +262,10 @@ void led_process(uint8_t channel, uint32_t tick_now)
     }
     else // CAN channel is closed
     {
-        // Turn Tx LED permanently on while the bus is closed
-        led_set_Tx(channel, true);
+        // Turn Tx LED permanently on while the bus is closed, but only if separate Rx/Tx LEDs are available
+        if (!SET_CommonPins[channel])
+            led_set_Tx(channel, true);
+        
         inst->can_open = false;
     }
 }

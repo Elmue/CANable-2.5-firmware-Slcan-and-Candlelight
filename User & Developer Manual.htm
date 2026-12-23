@@ -359,11 +359,21 @@
 <div><a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD-Tech</a> in China uses my CANable 2.5 as stock firmware for their newer adapters (see <a href="#Firmware_Updater">details</a>).</div>
 <div>They publish the schematic, open source PCB layout, datasheet and a manual of all their adapters on <a href="https://github.com/dsdtech-official/can-adapters" target="_blank">Github</a>.</div>
 
+<a name="Hope"></a>
+<h3>Hope G474VET6 Development Board</h3>
+<table class="TblImage">
+    <tr><td><img src="Images/Adapter Hope G474VET.jpg" alt="CANable - Hope G474VET6 Development Board" width="149" height="90"></td></tr>
+    <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter Hope G474VET.jpg')">Show Full Size</span></td></tr>
+</table>
+<div><a href="https://es.aliexpress.com/item/1005009633837388.html" target="_blank">Hope</a> sells a development board with STM32G474 processor and <b>three CAN channels</b> (see <a href="#Firmware_Updater">details</a>).</div>
+<div>You can use this board as <a href="#Bridge">CAN bridge</a> and you can read and write  the <a href="#GPIO_Pins">GPIO pins</a>.</div>
+<div>This board has only <b>one LED</b> per CAN channel that flashes for Rx and for Tx data.</div>
+<div>You can download the <a href="Images/Diagram Hope Development Board G474VET.pdf" target="_blank">diagram</a> here.</div>
 
 <a name="WeActStudioV1"></a>
 <h3>WeActStudio USB2CANFD v1</h3>
 <table class="TblImage">
-    <tr><td><img src="Images/Adapter WeActStudioV1.jpg" alt="CANable - Jhoinrch RH02" width="155" height="90"></td></tr>
+    <tr><td><img src="Images/Adapter WeActStudioV1.jpg" alt="CANable - WeActStudio v1" width="155" height="90"></td></tr>
     <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter WeActStudioV1.jpg')">Show Full Size</span></td></tr>
 </table>
 <div>The <a href="https://www.aliexpress.com/store/910567080" target="_blank">WeActStudio</a> USB2CANFD v1 is a cheap (see <a href="#Firmware_Updater">details</a>) and small (4 x 2 cm) adapter with STM32G0B1 processor.</div>
@@ -394,7 +404,7 @@
 <a name="WeActStudioV2"></a>
 <h3>WeActStudio USB2CANFD v2</h3>
 <table class="TblImage">
-    <tr><td><img src="Images/Adapter WeActStudioV2.jpg" alt="CANable - Jhoinrch RH02" width="189" height="90"></td></tr>
+    <tr><td><img src="Images/Adapter WeActStudioV2.jpg" alt="CANable - WeActStudio v2" width="189" height="90"></td></tr>
     <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/Adapter WeActStudioV2.jpg')">Show Full Size</span></td></tr>
 </table>
 <div>The successor USB2CANFD version 2 is cheap (see <a href="#Firmware_Updater">details</a>) and has a STM32G431 processor.</div>
@@ -549,7 +559,9 @@
 <div>The following table was generated with the macro <b>CAN Bomber</b> in the HUD ECU Hacker <a href="#HUD_ECU_Hacker">CAN Raw Terminal</a>.</div>
 <div>This macro sends data as fast as possible to the adapter over WinUSB. It allows to test all types of CAN adapters.</div>
 <div>In case of the ElmüSoft Candlelight protocol it sends BLOB's with 25 CAN packets at once over USB.</div>
+<p>
 <div>A busload below 100% means that USB transfer is slower than CAN transfer: USB transfer is the speed limit.</div>
+<div>When you try to capture 100% bus load with an Slcan or gs_usb adapter you lose packets with <b>Buffer Overflow</b> errors.</div>
 <p>
 <div class="TableContainer">
     <table class="DataTable">
@@ -656,7 +668,7 @@
 <tr><td>
     <table class="TblImage">
         <tr><td align="center"><b>HUD ECU Hacker</b></td></tr>
-        <tr><td><img src="Images/HudEcuHacker Update CANable Firmware.png" alt="HUD ECU Hacker - CANAble Firmware Update" width="178" height="150"></td></tr>
+        <tr><td><img src="Images/HudEcuHacker Update CANable Firmware.png" alt="HUD ECU Hacker - CANable Firmware Update" width="178" height="150"></td></tr>
         <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/HudEcuHacker Update CANable Firmware.png')">Show Full Size</span></td></tr>
     </table>
 </td>
@@ -664,7 +676,7 @@
 <td>
     <table class="TblImage">
         <tr><td align="center"><b>Firmware Programmer</b></td></tr>
-        <tr><td><img src="Images/CANable STM32 Firmware Updater.png" alt="HUD ECU Hacker - CANAble Firmware Update" width="178" height="150"></td></tr>
+        <tr><td><img src="Images/CANable STM32 Firmware Updater.png" alt="HUD ECU Hacker - CANable Firmware Update" width="178" height="150"></td></tr>
         <tr><td class="Center"><span class="Link" onClick="ShowFullSize(this, 0, 'Images/CANable STM32 Firmware Updater.png')">Show Full Size</span></td></tr>
     </table>
 </td>
@@ -687,7 +699,7 @@
 
 <div class="TableContainer">
     <table class="DataTable FirmwareTable">
-    <tr><th>Adapter</th><th>Photo</th><th>Quartz</th><th>CAN<br>Clock</th><th>CAN<br>Channels</th><th>LED<br>Pins</th><th>BOOT0<br>Pin</th><th>CAN Chip</th><th>Price</th><th>Firmware File Names</th></tr>
+    <tr><th>Adapter</th><th>Photo</th><th>Quartz</th><th>CAN<br>Clock</th><th>CAN<br>Channels</th><th>LED<br>Tx,Rx</th><th>BOOT0<br>Pin</th><th>CAN Chip</th><th>Price</th><th>Firmware File Names</th></tr>
 
     <tr>
         <td rowspan="2"><a href="https://weactstudio.aliexpress.com/store/910567080/pages/all-items.html?SearchText=can+bus+analyzer" target="_blank">WeAct Sudio</a><br><nowrap>USB2CANFD v1</nowrap><br><span class="Red">deprecated</span></td>
@@ -730,6 +742,7 @@
         <td>STM32G<span class="Green">431</span>-Slcan2.5-Multiboard.dfu</td>
     </tr>
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-Multiboard.dfu</td></tr>
+    
     <tr>
         <td rowspan="2"><a href="https://es.aliexpress.com/item/1005013856036615.html" target="_blank">Makerbase</a><br>V2.5</td>
         <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter MKS Makerbase V2.5.jpg')"></td>
@@ -743,6 +756,7 @@
         <td>STM32G<span class="Green">431</span>-Slcan2.5-MakerbaseV25.dfu</td>
     </tr>
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-MakerbaseV25.dfu</td></tr>
+    
     <tr>
         <td rowspan="2"><a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD Tech</a><br>SH-C31A<br>SH-C31B</td>
         <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter DSD-Tech 31A.jpg')"></td>
@@ -800,6 +814,20 @@
     <tr><td>STM32G<span class="Green">431</span>-Candlelight2.5-Jhoinrch.dfu</td></tr>
 
     <tr>
+        <td rowspan="2"><a href="https://es.aliexpress.com/item/1005009633837388.html" target="_blank">Hope</a><br>G474VET6<br><span class="Red">develop board</span></td>
+        <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter Hope G474VET.jpg')"></td>
+        <td rowspan="2">8 MHz</td>
+        <td rowspan="2">160 MHz</td>
+        <td rowspan="2"><b>Triple</b></td>
+        <td rowspan="2">F2,<span class="Red">N/A</span><br>F9,<span class="Red">N/A</span><br>F10,<span class="Red">N/A</span></td>
+        <td rowspan="2">OK</td>
+        <td rowspan="2">TJA 1051<br>5 Mbaud<br><span class="Red">not isolated</span></td>
+        <td rowspan="2">$35</td>
+        <td>STM32G<span class="Blue">474</span>-Slcan2.5-HopeDevelopment.dfu</td>
+    </tr>
+    <tr><td>STM32G<span class="Blue">474</span>-Candlelight2.5-HopeDevelopment.dfu</td></tr>
+
+    <tr>
         <td rowspan="2"><a href="https://www.amazon.com/stores/page/30F46664-11EA-472C-988F-83CF9CBF201D" target="_blank">Walfront</a> with<br> 431 processor<br><span class="Red">naked board</span></td>
         <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter Walfront.jpg')"></td>
         <td rowspan="2" class="Red">None</td>
@@ -846,7 +874,7 @@
         <td rowspan="2"><img src="Images/Photo.png" width="39" height="30" style="cursor:pointer;" onClick="ShowFullSize(this, 180, 'Images/Adapter Oleksii Dual.jpg')"></td>
         <td rowspan="2">8 MHz</td>
         <td rowspan="2">160 MHz</td>
-        <td rowspan="2">Dual</td>
+        <td rowspan="2"><b>Dual</b></td>
         <td rowspan="2">A5,A6<br>A3,A4</td>
         <td rowspan="2" class="Red">Worst</td>
         <td rowspan="2">TJA 1044<br>5 Mbaud<br>isolated</td>
@@ -882,7 +910,6 @@
         <td>STM32G<span class="Red">0B1</span>-Slcan2.5-BigTreeTechU2C.dfu</td>
     </tr>
     <tr><td>STM32G<span class="Red">0B1</span>-Candlelight2.5-BigTreeTechU2C.dfu</td></tr>
-
 
     </table>
 </div>
@@ -1108,9 +1135,9 @@
 <div>Both filters combined forward the CAN IDs 7E0 ... 7E4 and 7E6 ... 7EF.</div>
 <p>
 <div><u><b>Example 2:</b></u></div>
-<div>You want to forward all 11 bit CAN IDs from channel 0 to channel 1, except 7E8.</div>
-<div>You define a pass-ALL filter for channel 0 with Filter = 000 and Mask = 000 and Destination Channel = 1.</div>
-<div>You define a block filter for channel 0 with Filter = 7E8 and Mask = 7FF and Destination Channel = 1.</div>
+<div>You want to forward all 11 bit CAN IDs from channel 1 to channel 2, except 7E8.</div>
+<div>You define a pass-ALL filter for channel 1 with Filter = 000 and Mask = 000 and Destination Channel = 2.</div>
+<div>You define a block filter for channel 1 with Filter = 7E8 and Mask = 7FF and Destination Channel = 2.</div>
 <p>
 <div>It is also possible to forward a received CAN packet to multiple other CAN channels simultaneously.</div>
 <div>If no pass filters are defined the bridge mode is turned off.</div>
@@ -1492,7 +1519,7 @@
 <a name="Multi_Channel"></a>
 <h3>Multi-Channel Adapters</h3>
 <div>The new <b>CANable 2.5</b> firmware supports multiple CAN channels provided for example by the STM32G<b>473</b> processor.</div>
-<div>A firmware version is available for the <a href="https://can-module.com/#dual" target="_blank">Dual Channel Adapter</a> from Oleksii.</div>
+<div>A firmware version is available for the <a href="#Hope">Development Board</a> from HOPE which has 3 CAN channels.</div>
 <p>
 <div>The new <b>ElmüSoft</b> Candlelight protocol transfers each CAN channel over a separate USB interface.</div>
 <div>In Device Manager you see one Candlelight USB interface per CAN channel.</div>
@@ -1574,7 +1601,7 @@
 
 <a name="GPIO_Pins"></a>
 <h3>GPIO Pins</h3>
-<div>The ElmüSoft firmware allows you to read/write GPIO pins of the processor which is useful if you have a developer board.</div>
+<div>The ElmüSoft firmware can read/write GPIO pins of the processor which is useful if you have a <a href="#Hope">development board</a>.</div>
 <div>All pins can be configured as push/pull <b>output</b> or <b>input</b> with or without pull up / pull down resistor.</div>
 <div>If you specify a pin that the firmware already uses for LED, CAN Bus, Transceiver Enable,... you get an error.</div>
 <div>Pins that the processor already uses for USB, Reset, Oscillator,... are not GPIO pins and cannot be modified.</div>
@@ -2207,10 +2234,10 @@
 <li><div><b>03.Aug.2026</b>: Bugfix for fake echo ID in Candlelight legacy mode. Added compiled <b>binary</b> DFU files. Simplified <b>Linux</b> C++ demo.</div>
 <li><div><b>14.Sep.2026</b>: <span class="Red">Anniversary Release</span> Bugfix: Hardware timestamps were sometimes jumping backwards. Added <a href="#Demo_Application">Python demo</a>.</div>
 <li><div><b>01.Oct.2026</b>: Improved buffer in firmware. New <a href="#Busload_Demo">Busload Demo</a> generates 100% busload in C++, C# and Python.</div>
-<li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to rako233).</div>
+<li><div><b>19.Nov.2026</b>: Fixed tiny bugs that happen only if the host sends invalid data (thanks to Rako233).</div>
 <li><div><b>03.Dec.2026</b>: Automatic <a href="#BusOff_Recovery">Bus Off Recovery</a> can be turned off.</div>
 <li><div><b>10.Dec.2026</b>: Writing and reading status of <a href="#GPIO_Pins">digital pins</a>. Improved buffering. Improved error handling. Improved speed.</div>
-<li><div><b>13.Dec.2026</b>: Bugfix setting filters for Candlelight. (thanks to marowsky)</div>
+<li><div><b>13.Dec.2026</b>: Bugfix setting filters (thanks to Marowsky), added <a href="#Multiboard">Makerbase v2.5</a> board and <a href="#Hope">Hope G474VET6 Development</a> board.</div>
 <li><div class="Grey">Any future versions will be listed here.</div>
 </ul>
 

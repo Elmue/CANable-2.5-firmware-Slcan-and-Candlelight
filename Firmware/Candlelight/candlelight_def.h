@@ -173,10 +173,10 @@ typedef struct
 // GS_ReqSetDeviceMode
 typedef enum // transferred as 32 bit 
 {
-    GS_ModeReset = 0,   // turn off CAN interface (close CAN channel)
-    GS_ModeStart,       // turn on  CAN interface (open  CAN channel)
-    GS_ModeBridgeReset, // turn off autonomous bridge mode  (not yet implemented)
-    GS_ModeBridgeStart, // turn on  autonomous bridge mode  (not yet implemented)
+    GS_ModeReset = 0,    // turn off CAN interface (close CAN channel)
+    GS_ModeStart,        // turn on  CAN interface (open  CAN channel)
+    ELM_ModeBridgeReset, // turn off autonomous bridge mode  (not yet implemented)
+    ELM_ModeBridgeStart, // turn on  autonomous bridge mode  (not yet implemented)
 } eDeviceMode;
 
 // GS_ReqSetDeviceMode

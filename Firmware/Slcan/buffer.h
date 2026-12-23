@@ -50,8 +50,8 @@ typedef struct // size > 6.1 kB
 {
 	char     data  [BUF_CDC_TX_NUM_BUFS][BUF_CDC_TX_BUF_SIZE]; // size = 3 * 2048 = 6.1 kB
 	uint32_t msglen[BUF_CDC_TX_NUM_BUFS];                      // size = 3 * 4    = 12 byte 
-	uint32_t head;
-	uint32_t tail;
+	uint32_t head; // init to 1
+	uint32_t tail; // intt to 0
 } cdc_tx_buf;
 
 // Cirbuf structure for CAN TX frames

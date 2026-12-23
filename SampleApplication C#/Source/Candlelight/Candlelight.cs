@@ -95,8 +95,10 @@ public class Candlelight : IDisposable
 
     enum eDevMode : int
     {
-        Reset = 0,
-        Start,
+        Reset = 0,   // turn off CAN interface (close CAN channel)
+        Start,       // turn on  CAN interface (open  CAN channel)
+        BridgeReset, // turn off autonomous bridge mode (not yet implemented)
+        BridgeStart, // turn on  autonomous bridge mode (not yet implemented)       
     }
        
     [FlagsAttribute]

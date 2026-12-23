@@ -1,0 +1,29 @@
+
+# CANable Slcan Makefile
+
+######################################
+#
+# This makefile compiles for the triple channel G474VET6
+# development board from Hope which has a 8 MHz quartz
+#
+# Windows:
+# --------
+# Run the script Build.cmd in the root directory
+#
+# Linux:
+# ------
+# Compile this by typing in the root directory:
+# make -s -f Build/Make_G474_Slcan_HopeDevelopment
+#
+#######################################
+
+# TARGET_BOARD and TARGET_MCU: maximum 24 characters!
+
+TARGET_FIRMWARE = Slcan
+TARGET_BOARD    = HopeDevelopment
+TARGET_MCU      = STM32G474
+
+# This board has a 8 MHz quartz.
+QUARTZ_FREQU    = 8000000
+
+include Build/GCC_Rules.mk

@@ -22,6 +22,9 @@ ifeq ($(TARGET_MCU), STM32G431)
 else ifeq ($(TARGET_MCU), STM32G473)
     MCU_SERIE = STM32G4xx
     CPU = cortex-m4
+else ifeq ($(TARGET_MCU), STM32G474)
+    MCU_SERIE = STM32G4xx
+    CPU = cortex-m4
 else ifeq ($(TARGET_MCU), STM32G0B1)
     MCU_SERIE = STM32G0xx
     CPU = cortex-m0plus

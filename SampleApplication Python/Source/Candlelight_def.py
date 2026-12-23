@@ -217,8 +217,10 @@ class kDeviceVersion(ctypes.Structure):
 # GS_ReqSetDeviceMode
 # transferred as 32 bit
 class eDeviceMode(IntEnum):
-    ModeReset = 0 # turn off CAN interface
-    ModeStart = 1 # turn on  CAN interface
+    ModeReset       = 0 # turn off CAN interface (close CAN channel)
+    ModeStart       = 1 # turn on  CAN interface (open  CAN channel)
+    ModeBridgeReset = 2 # turn off autonomous bridge mode (not yet implemented)
+    ModeBridgeStart = 3 # turn on  autonomous bridge mode (not yet implemented)          
 
 # ---------------
 
