@@ -333,7 +333,7 @@
     </table>
 </td>
 </tr></table>
-<div><a href="https://jhoinrch.net" target="_blank">Jhoinrch</a> in China is the first company that uses my CANable 2.5 as stock firmware for their <a href="https://www.amazon.com/stores/Jhoinrch/page/BEC6FB30-6DA6-421E-80B6-1904FA0C0783" target="_blank">RH02 adapters</a>.</div>
+<div><a href="https://jhoinrch.net" target="_blank">Jhoinrch</a> in China was the first company to use my CANable 2.5 as stock firmware for their <a href="https://www.amazon.com/stores/Jhoinrch/page/BEC6FB30-6DA6-421E-80B6-1904FA0C0783" target="_blank">RH02 adapters</a>.</div>
 <div>The <b>Plus</b> and the <b>Elite</b> adapters (see <a href="#Firmware_Updater">details</a>) have a STM32G431 processor and since 2026 also a 25 MHz quartz.</div>
 <div>You can download the <a href="Images/Diagram CANable Jhoinrch RH02 Elite.pdf" target="_blank">diagram</a> of the RH02 Elite (PDF).</div>
 
@@ -356,7 +356,8 @@
     </table>
 </td>
 </tr></table>
-<div><a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD-Tech</a> in China uses my CANable 2.5 as stock firmware for their newer adapters (see <a href="#Firmware_Updater">details</a>).</div>
+<div><a href="https://www.amazon.com/stores/page/3984B7CC-592B-422B-8F53-9C4C23C7AEC9" target="_blank">DSD-Tech</a> in China also uses my CANable 2.5 as stock firmware for their newer adapters (see <a href="#Firmware_Updater">details</a>).</div>
+<div>In the SH-C32A they have improved the hardware of the SH-C31A based on my recommendations.</div>
 <div>They publish the schematic, open source PCB layout, datasheet and a manual of all their adapters on <a href="https://github.com/dsdtech-official/can-adapters" target="_blank">Github</a>.</div>
 
 <a name="Hope"></a>
@@ -518,13 +519,17 @@
 <div class="TableContainer">
     <table class="DataTable">
     <tr><th>Firmware</th><th>Payload</th><th>Transferred over USB</th><th>Efficiency</th></tr>
-    <tr><td>Legacy Official Slcan</td><td>21 byte</td><td>Payload x 2 + 2 = 44 byte</td><td><span style="color:#CC8800"><b>48 %</b></span> (21 / 44)</td></tr>
-    <tr><td>ElmüSoft Slcan 2.5</td><td>21 byte</td><td>Payload x 2 + 2 = 44 byte</td><td><span style="color:#CC8800"><b>48 %</b></span> (21 / 44)</td></tr>
-    <tr><td>Legacy Official Candlelight</td><td>21 byte</td><td>CAN FD not implemented</td><td><span style="color:#FF0000"><b>0 %</b></span></td></tr>
-    <tr><td>ElmüSoft Candlelight 2.5</td><td>21 byte</td><td>Payload + 2 = 23 byte</td><td><span style="color:#00AA00"><b>91 %</b></span> (21 / 23)</td></tr>
+    <tr><td>Slcan Legacy + ElmSüoft</td><td>21 byte</td><td>Payload x 2 + 2 = 44 byte</td><td><span style="color:#CC8800"><b>48 %</b></span> (21 / 44)</td></tr>
+    <tr><td>Candlelight Legacy gs_usb</td><td>21 byte</td><td>always 80 byte for CAN FD</td><td><span style="color:#FF0000"><b>26 %</b></span> (21 / 80)</td></tr>
+    <tr><td>Candlelight 2.5 ElmüSoft</td><td>21 byte</td><td>Payload + 2 = 23 byte</td><td><span style="color:#00AA00"><b>91 %</b></span> (21 / 23)</td></tr>
     </table>
 </div>
-<div>As you see the ElmüSoft Candlelight protocol has been highly optimized for the highest USB throughput.</div>
+<ul>
+<li><div><b>Slcan</b> sends 2 hexadecimal ASCII characters for one payload byte e.g. "03A2FFD7" for the bytes 03 A2 FF D7.</div>
+<li><div>The wrongly designed <b>legacy gs_usb</b> protocol always sends the <b>80 byte</b> struct <code>kHostFrameLegacy</code> over USB.</div>
+<div>The count of bytes sent over USB does not change, no matter if the CAN FD frame contains 8 or 64 data bytes.</div>
+<li><div>As you see the <b>ElmüSoft Candlelight</b> protocol has been <b>highly optimized</b> for the highest USB throughput.</div>
+</ul>
 <p>
 <div class="DarkRed"><b>2.) USB Overhead:</b></div>
 <table class="TblImage">
@@ -554,7 +559,7 @@
 <p>
 <div>Speed Tests show that the ElmüSoft protocol can transfer <span class="Error">significantly more CAN traffic</span> than legacy <code>gs_usb</code>.</div>
 <div><b>Slcan</b> is much slower because of the inefficient transfer of ASCII strings over USB.</div>
-<div>The <b>Candlelight</b> <a href="#Busload_Demo">Busload Demo</a> in C++, C# or Python contains a demo that generates 100% busload.</div>
+<div>The <b>Candlelight</b> <a href="#Busload_Demo">Busload Demo</a> in C++, C# or Python contains a demo that creates 100% busload.</div>
 <p>
 <div>The following table was generated with the macro <b>CAN Bomber</b> in the HUD ECU Hacker <a href="#HUD_ECU_Hacker">CAN Raw Terminal</a>.</div>
 <div>This macro sends data as fast as possible to the adapter over WinUSB. It allows to test all types of CAN adapters.</div>
@@ -699,7 +704,7 @@
 
 <div class="TableContainer">
     <table class="DataTable FirmwareTable">
-    <tr><th>Adapter</th><th>Photo</th><th>Quartz</th><th>CAN<br>Clock</th><th>CAN<br>Channels</th><th>LED<br>Tx,Rx</th><th>BOOT0<br>Pin</th><th>CAN Chip</th><th>Price</th><th>Firmware File Names</th></tr>
+    <tr><th>Adapter</th><th>Photo</th><th>Quartz</th><th>CAN<br>Clock</th><th>CAN<br>Channels</th><th>LED Pin<br>Tx,Rx</th><th>BOOT0<br>Pin</th><th>CAN Chip</th><th>Price</th><th>Firmware File Names</th></tr>
 
     <tr>
         <td rowspan="2"><a href="https://weactstudio.aliexpress.com/store/910567080/pages/all-items.html?SearchText=can+bus+analyzer" target="_blank">WeAct Sudio</a><br><nowrap>USB2CANFD v1</nowrap><br><span class="Red">deprecated</span></td>
