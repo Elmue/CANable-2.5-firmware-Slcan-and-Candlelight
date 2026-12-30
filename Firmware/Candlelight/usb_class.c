@@ -71,14 +71,15 @@ bool       Class_InitDone  = false;
 // These functions are all called over usb_core and usb_lowlevel from PCD_EP_ISR_Handler() interrupts
 uint8_t  USB_IRQ_Init       (uint8_t cfgidx);
 uint8_t  USB_IRQ_DeInit     (uint8_t cfgidx);
-uint8_t  USB_IRQ_Setup      (USBD_SetupReqTypedef *req);
+uint8_t  USB_IRQ_Setup      (USBD_SetupReqTypedef* req);
 uint8_t  USB_IRQ_EP0_RxReady();
 uint8_t  USB_IRQ_DataIn     (uint8_t epnum);
 uint8_t  USB_IRQ_DataOut    (uint8_t epnum);
 // -------------
-void     USB_IRQ_Vendor_Request(USBD_SetupReqTypedef *req);
-bool     USB_IRQ_DFU_Request   (USBD_SetupReqTypedef *req);
-bool     USB_IRQ_CustomRequest (USBD_SetupReqTypedef *req);
+void     USB_IRQ_Vendor_Request(USBD_SetupReqTypedef* req);
+bool     USB_IRQ_DFU_Request   (USBD_SetupReqTypedef* req);
+bool     USB_IRQ_CustomRequest (USBD_SetupReqTypedef* req);
+void     USB_IRQ_ClearFeature  (USBD_SetupReqTypedef* req);
 // -------------
 void     ResetDfuStatus();
 
@@ -435,8 +436,8 @@ uint8_t USB_IRQ_DeInit(uint8_t cfgidx)
 
 // interrupt callback
 // A SETUP request has been received
-// This callback is called from USBD_StdDevReq() in usb_ctrlreq.c and the return value is ignored.
-uint8_t USB_IRQ_Setup(USBD_SetupReqTypedef *req)
+// This callback is called from USBD_StdDevReq() in usb_ctrlreq.c
+uint8_t USB_IRQ_Setup(USBD_SetupReqTypedef* req)
 {
     // ATTENTION: USBD_CtlSendData() does not work with a local buffer on the stack --> define as static!
     static uint8_t ifalt = 0;
@@ -454,6 +455,10 @@ uint8_t USB_IRQ_Setup(USBD_SetupReqTypedef *req)
                 case USB_REQ_GET_INTERFACE:
                     USBD_CtlSendData(&ifalt, 1);
                     break;
+                    
+                case USB_REQ_CLEAR_FEATURE:
+                    USB_IRQ_ClearFeature(req);
+                    break;
             }
             break;
     }
@@ -463,7 +468,7 @@ uint8_t USB_IRQ_Setup(USBD_SetupReqTypedef *req)
 // called from inside an interrupt callback
 // First stage of vendor SETUP requests
 // See "USB Tutorial.chm" in subfolder "Documentation"
-void USB_IRQ_Vendor_Request(USBD_SetupReqTypedef *req)
+void USB_IRQ_Vendor_Request(USBD_SetupReqTypedef* req)
 {
     // wIndex = interface number
     if (req->wIndex == FIRMW_UPDATE_INTERFACE)
@@ -492,7 +497,7 @@ uint8_t USB_IRQ_EP0_RxReady()
 
 // called from inside an interrupt callback
 // request has destination to interface 1 (firmware update)
-bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef *req)
+bool USB_IRQ_DFU_Request(USBD_SetupReqTypedef* req)
 {
     if ((req->bRequestType & USB_REQ_RECIPIENT_MASK) != USB_REQ_RECIPIENT_INTERFACE ||
         (req->bRequestType & USB_REQ_TYPE_MASK)      != USB_REQ_TYPE_CLASS)
@@ -619,7 +624,7 @@ bool USBD_SetupStageRequest()
 // Windows sends an interface request, but for testing with WinUSB it is required that also a device request is answered the same way.
 // For details read: https://netcult.ch/elmue/CANable Firmware Update
 // return true if request was handled
-bool USB_IRQ_CustomRequest(USBD_SetupReqTypedef *req)
+bool USB_IRQ_CustomRequest(USBD_SetupReqTypedef* req)
 {
     if (req->bRequest != USBD_MS_OS_VENDOR_CODE || req->wValue >= USBD_INTERFACES_COUNT)
         return false;
@@ -699,5 +704,28 @@ uint8_t USB_IRQ_DataIn(uint8_t epnum)
         usb_buf->TxBusy = false;
     }
     return USBD_OK;
+}
+
+// interrupt callback
+// Calling WinUsb_ResetPipe() or clear_halt() in libusb sends a SETUP request with CLEAR_FEATURE and ENDPOINT_HALT.
+// Never do this while the channel is open because all IN data (USB FIFO) must be cleared to avoid that the host receives crippled stale data.
+// USBD_StdEPReq() calls USBD_LL_ClearStallEP(ep_addr) which sets the endpoint status to NAK.
+// TxBusy must be reset here, so fresh IN data is sent with USBD_LL_Transmit(), otherwise no IN traffic will be sent anymore.
+void USB_IRQ_ClearFeature(USBD_SetupReqTypedef* req)
+{    
+    if ((req->bRequestType & USB_REQ_RECIPIENT_MASK) != USB_REQ_RECIPIENT_ENDPOINT ||
+        (req->bRequestType & USB_REQ_DIRECTION_MASK) != USB_REQ_DIRECTION_OUT      ||
+         req->wValue                                 != USB_FEATURE_EP_HALT        ||
+         req->wIndex       <= 0x80 || // Index = EP Addr: not an IN endpoint
+         req->wLength      >  0)      // protocol violation. USB_REQ_CLEAR_FEATURE has no data phase.
+             return; 
+       
+    // endpoint address = 0x81 --> channel 0, 0x83 --> 1, 0x85 --> 2
+    uint8_t channel = EpToChannel[req->wIndex & 0xF]; 
+    buf_clear_fifos(channel, false, true);
+    
+    buf_class* usb_buf = buf_get_instance(channel);
+    usb_buf->SendZLP   = false;
+    usb_buf->TxBusy    = false;
 }
 

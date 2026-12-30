@@ -23,20 +23,21 @@ echo:
 echo ----------------------------------
 echo  A: Build All make files
 echo  B: Build BigTreeTech
-echo  C: Build Hope Development
-echo  D: Build Jhoinrch
-echo  E: Build Makerbase v2.5
-echo  F: Build Multiboard 431
-echo  G: Build Multiboard 473
-echo  H: Build Oleksii Solo
-echo  I: Build Oleksii Dual
-echo  J: Build Openlightlabs
-echo  K: Build WeActStudio v1
-echo  L: Build WeActStudio v2
+echo  C: Build DSD Tech C32A
+echo  D: Build Hope Development
+echo  E: Build Jhoinrch
+echo  F: Build Makerbase v2.5
+echo  G: Build Multiboard 431
+echo  H: Build Multiboard 473
+echo  I: Build Oleksii Solo
+echo  J: Build Oleksii Dual
+echo  K: Build Openlightlabs
+echo  L: Build WeAct Studio v1
+echo  M: Build WeAct Studio v2
 echo  X: Clean up and Exit
 echo ----------------------------------
 
-choice /C XABCDEFGHIJKL /N /M "Press a key: "
+choice /C XABCDEFGHIJKLM /N /M "Press a key: "
 set "BOARD_MENU=!errorlevel!"
 
 rem The compiler fails to correctly detect changes in sourcecode --> always re-build from scratch.
@@ -77,16 +78,17 @@ if !BOARD_MENU! EQU 2 (
 
     rem 'B', 'C',...
     if !BOARD_MENU! EQU  3 call :Compile  Build\Make_G0B1_!FIRMW_NAME!_BigTreeTechU2C
-    if !BOARD_MENU! EQU  4 call :Compile  Build\Make_G474_!FIRMW_NAME!_HopeDevelopment
-    if !BOARD_MENU! EQU  5 call :Compile  Build\Make_G431_!FIRMW_NAME!_Jhoinrch
-    if !BOARD_MENU! EQU  6 call :Compile  Build\Make_G431_!FIRMW_NAME!_MakerbaseV25
-    if !BOARD_MENU! EQU  7 call :Compile  Build\Make_G431_!FIRMW_NAME!_Multiboard
-    if !BOARD_MENU! EQU  8 call :Compile  Build\Make_G473_!FIRMW_NAME!_Multiboard
-    if !BOARD_MENU! EQU  9 call :Compile  Build\Make_G431_!FIRMW_NAME!_OleksiiSolo
-    if !BOARD_MENU! EQU 10 call :Compile  Build\Make_G473_!FIRMW_NAME!_OleksiiDual
-    if !BOARD_MENU! EQU 11 call :Compile  Build\Make_G431_!FIRMW_NAME!_Openlightlabs
-    if !BOARD_MENU! EQU 12 call :Compile  Build\Make_G0B1_!FIRMW_NAME!_WeActStudioV1
-    if !BOARD_MENU! EQU 13 call :Compile  Build\Make_G431_!FIRMW_NAME!_WeActStudioV2
+    if !BOARD_MENU! EQU  4 call :Compile  Build\Make_G431_!FIRMW_NAME!_DsdTechC32A
+    if !BOARD_MENU! EQU  5 call :Compile  Build\Make_G474_!FIRMW_NAME!_HopeDevelopment
+    if !BOARD_MENU! EQU  6 call :Compile  Build\Make_G431_!FIRMW_NAME!_Jhoinrch
+    if !BOARD_MENU! EQU  7 call :Compile  Build\Make_G431_!FIRMW_NAME!_MakerbaseV25
+    if !BOARD_MENU! EQU  8 call :Compile  Build\Make_G431_!FIRMW_NAME!_Multiboard
+    if !BOARD_MENU! EQU  9 call :Compile  Build\Make_G473_!FIRMW_NAME!_Multiboard
+    if !BOARD_MENU! EQU 10 call :Compile  Build\Make_G431_!FIRMW_NAME!_OleksiiSolo
+    if !BOARD_MENU! EQU 11 call :Compile  Build\Make_G473_!FIRMW_NAME!_OleksiiDual
+    if !BOARD_MENU! EQU 12 call :Compile  Build\Make_G431_!FIRMW_NAME!_Openlightlabs
+    if !BOARD_MENU! EQU 13 call :Compile  Build\Make_G0B1_!FIRMW_NAME!_WeActStudioV1
+    if !BOARD_MENU! EQU 14 call :Compile  Build\Make_G431_!FIRMW_NAME!_WeActStudioV2
 )
 
 if exist "%COPY_DIRECTORY%" (

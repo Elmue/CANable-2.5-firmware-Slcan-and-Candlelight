@@ -54,7 +54,7 @@ static void USBD_GetStatus    (USBD_SetupReqTypedef *req);
 static void USBD_SetFeature   (USBD_SetupReqTypedef *req);
 static void USBD_ClrFeature   (USBD_SetupReqTypedef *req);
 
-// @brief  Handle standard usb device requests
+// @brief  Handle standard usb device requests (USB_REQ_RECIPIENT_DEVICE)
 // @param  req: usb request
 USBD_StatusTypeDef  USBD_StdDevReq(USBD_SetupReqTypedef *req)
 {
@@ -112,7 +112,7 @@ USBD_StatusTypeDef  USBD_StdDevReq(USBD_SetupReqTypedef *req)
   return ret;
 }
 
-// @brief  Handle standard usb interface requests
+// @brief  Handle standard usb interface requests (USB_REQ_RECIPIENT_INTERFACE)
 // @param  req: usb request
 USBD_StatusTypeDef  USBD_StdItfReq(USBD_SetupReqTypedef  *req)
 {
@@ -159,7 +159,7 @@ USBD_StatusTypeDef  USBD_StdItfReq(USBD_SetupReqTypedef  *req)
   return USBD_OK;
 }
 
-// @brief  Handle standard usb endpoint requests
+// @brief  Handle standard usb endpoint requests (USB_REQ_RECIPIENT_ENDPOINT)
 // @param  req: usb request
 USBD_StatusTypeDef  USBD_StdEPReq(USBD_SetupReqTypedef  *req)
 {
@@ -176,8 +176,7 @@ USBD_StatusTypeDef  USBD_StdEPReq(USBD_SetupReqTypedef  *req)
       break;
 
     case USB_REQ_TYPE_STANDARD:
-      if ((req->bRequestType & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_CLASS)
-        return (USBD_StatusTypeDef)USBD_ClassCallbacks.Setup(req);
+      USBD_ClassCallbacks.Setup(req); // Bugfix by ElmüSoft
 
       switch (req->bRequest)
       {
